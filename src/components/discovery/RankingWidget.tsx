@@ -17,7 +17,7 @@ const TREND_TONE: Record<string, string> = {
 };
 
 /** Bảng xếp hạng Hot: chuyển tab Ngày/Tuần/Tháng không reload (react-query cache). */
-export function RankingWidget() {
+export function RankingWidget({ compact = false }: { compact?: boolean }) {
   const [days, setDays] = useState<number>(7);
 
   const { data, isLoading } = useQuery({
@@ -29,9 +29,13 @@ export function RankingWidget() {
   if (!isLoading && (!data || data.length === 0)) return null;
 
   return (
-    <Reveal className="mb-14">
+    <Reveal className={compact ? '' : 'mb-14'}>
       <div className="mb-4 flex items-center justify-between border-b border-hairline pb-3">
-        <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-ink-strong">
+        <h2
+          className={`font-display font-medium tracking-[-0.02em] text-ink-strong ${
+            compact ? 'text-base' : 'text-xl'
+          }`}
+        >
           Bảng xếp hạng
         </h2>
         <div className="flex gap-1.5">
@@ -52,7 +56,13 @@ export function RankingWidget() {
         </div>
       </div>
 
-      <ol className="grid grid-cols-1 gap-y-1 sm:grid-cols-2 sm:gap-x-8">
+      <ol
+        className={
+          compact
+            ? 'grid grid-cols-1 gap-y-1'
+            : 'grid grid-cols-1 gap-y-1 sm:grid-cols-2 sm:gap-x-8'
+        }
+      >
         {(data ?? []).map((b, i) => (
           <li key={b.id}>
             <Link
@@ -68,15 +78,17 @@ export function RankingWidget() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-ink">{b.title}</span>
-                {b.author && (
+                {b.author && !compact && (
                   <span className="block truncate text-xs text-ink-muted">
                     {b.author}
                   </span>
                 )}
               </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-ink-muted">
-                {b.reads} lượt
-              </span>
+              {!compact && (
+                <span className="shrink-0 font-mono text-xs tabular-nums text-ink-muted">
+                  {b.reads} lượt
+                </span>
+              )}
               <span className={`w-4 shrink-0 text-center ${TREND_TONE[b.trend]}`}>
                 {b.trend}
               </span>

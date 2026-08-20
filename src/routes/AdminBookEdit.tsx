@@ -16,16 +16,21 @@ import {
   type ReindexItem,
 } from '@/lib/adminChapters';
 import { detectChapterNumber } from '@/lib/chapterNumber';
+import { stripDiacritics } from '@/lib/text';
 import type { BookStatus, ChapterMeta } from '@/lib/types';
 import { AdminGate } from '@/components/admin/AdminGate';
+import { ChapterEditPanel } from '@/components/book/ChapterEditPanel';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
+import { SortTh } from '@/components/ui/SortTh';
+import { SearchIcon, PencilIcon } from '@/components/ui/icons';
 
 export default function AdminBookEdit() {
   const { id = '' } = useParams();
   return (
-    <AdminGate next={`/admin/books/${id}`}>
+    <AdminGate next={`/admin/books/${id}`} wide>
       <EditWorkspace id={id} />
     </AdminGate>
   );
@@ -250,10 +255,14 @@ function EditWorkspace({ id }: { id: string }) {
 }
 
 type ChapterConfirm = 'delete' | 'bytitle' | 'sequential' | null;
+type ChapterErrorFilter = 'all' | 'no_number' | 'mismatch';
+type ChapterSortKey = 'index' | 'title' | 'word_count';
+
+const CHAPTER_PAGE_SIZE = 50;
 
 /**
- * Quản lý chương: liệt kê, xoá chương rác (giới thiệu, thông báo nghỉ…),
- * re-index hàng loạt — theo số trong tên chương hoặc tuần tự 1..N.
+ * Quản lý chương: liệt kê (bảng, tìm/sắp xếp/phân trang/lọc lỗi thường gặp),
+ * xoá chương rác, re-index hàng loạt, sửa nhanh nội dung 1 chương.
  */
 function ChapterManager({ bookId }: { bookId: string }) {
   const queryClient = useQueryClient();
@@ -266,6 +275,17 @@ function ChapterManager({ bookId }: { bookId: string }) {
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<ChapterConfirm>(null);
+  const [editingChapter, setEditingChapter] = useState<{
+    id: string;
+    index: number;
+    title: string;
+  } | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [errorFilter, setErrorFilter] = useState<ChapterErrorFilter>('all');
+  const [sortKey, setSortKey] = useState<ChapterSortKey>('index');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(1);
 
   const list = useMemo(() => chapters ?? [], [chapters]);
 
@@ -293,6 +313,68 @@ function ChapterManager({ bookId }: { bookId: string }) {
     list.length > 0
       ? list[list.length - 1].index - list[0].index + 1 - list.length
       : 0;
+
+  function toggleSort(key: ChapterSortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+    setPage(1);
+  }
+
+  const hasFilters = !!search || errorFilter !== 'all';
+  function resetFilters() {
+    setSearch('');
+    setErrorFilter('all');
+    setPage(1);
+  }
+
+  const filtered = useMemo(() => {
+    let out = list;
+
+    const needle = stripDiacritics(search.trim().toLowerCase());
+    if (needle) {
+      out = out.filter(
+        (c) =>
+          stripDiacritics(c.title.toLowerCase()).includes(needle) ||
+          String(c.index).includes(needle),
+      );
+    }
+
+    if (errorFilter === 'no_number') {
+      out = out.filter((c) => detectedById.get(c.id) === null);
+    } else if (errorFilter === 'mismatch') {
+      out = out.filter((c) => {
+        const d = detectedById.get(c.id);
+        return d !== null && d !== c.index;
+      });
+    }
+
+    return [...out].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case 'title':
+          cmp = a.title.localeCompare(b.title, 'vi');
+          break;
+        case 'word_count':
+          cmp = (a.word_count ?? 0) - (b.word_count ?? 0);
+          break;
+        case 'index':
+          cmp = a.index - b.index;
+          break;
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [list, search, errorFilter, detectedById, sortKey, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CHAPTER_PAGE_SIZE));
+  const pageClamped = Math.min(page, totalPages);
+  const paged = filtered.slice(
+    (pageClamped - 1) * CHAPTER_PAGE_SIZE,
+    pageClamped * CHAPTER_PAGE_SIZE,
+  );
 
   const planTitle = useMemo(() => planReindexByTitle(list), [list]);
   const planSeq = useMemo(() => planReindexSequential(list), [list]);
@@ -395,17 +477,108 @@ function ChapterManager({ bookId }: { bookId: string }) {
       )}
 
       {list.length > 0 && (
-        <div className="max-h-[28rem] overflow-y-auto rounded-lg border border-hairline">
-          {list.map((c) => (
-            <ChapterRow
-              key={c.id}
-              chapter={c}
-              detected={detectedById.get(c.id) ?? null}
-              checked={selected.has(c.id)}
-              onToggle={() => toggle(c.id)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[180px] flex-1">
+              <SearchIcon
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                width={14}
+                height={14}
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Tìm theo tên hoặc số chương…"
+                className="w-full rounded-md border border-hairline bg-canvas py-2 pl-8 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-ink"
+              />
+            </div>
+            <select
+              value={errorFilter}
+              onChange={(e) => {
+                setErrorFilter(e.target.value as ChapterErrorFilter);
+                setPage(1);
+              }}
+              className="rounded-md border border-hairline bg-canvas px-2.5 py-2 text-xs text-ink outline-none transition-colors focus:border-ink"
+            >
+              <option value="all">Tất cả chương</option>
+              <option value="no_number">Không có số trong tên</option>
+              <option value="mismatch">Lệch số trong tên</option>
+            </select>
+            {hasFilters && (
+              <button
+                onClick={resetFilters}
+                className="text-xs uppercase tracking-[0.05em] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+              >
+                Đặt lại
+              </button>
+            )}
+          </div>
+
+          {filtered.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-muted">
+              Không có chương nào khớp bộ lọc.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-hairline">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-hairline text-xs uppercase tracking-[0.06em] text-ink-muted">
+                    <th className="w-10 px-4 py-3" />
+                    <SortTh
+                      label="#"
+                      sortKey="index"
+                      activeKey={sortKey}
+                      dir={sortDir}
+                      onClick={() => toggleSort('index')}
+                      className="w-16"
+                    />
+                    <SortTh
+                      label="Tên chương"
+                      sortKey="title"
+                      activeKey={sortKey}
+                      dir={sortDir}
+                      onClick={() => toggleSort('title')}
+                    />
+                    <th className="px-4 py-3 font-medium">Lỗi</th>
+                    <SortTh
+                      label="Từ"
+                      sortKey="word_count"
+                      activeKey={sortKey}
+                      dir={sortDir}
+                      onClick={() => toggleSort('word_count')}
+                      className="w-20"
+                    />
+                    <th className="w-10 px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {paged.map((c) => (
+                    <ChapterRow
+                      key={c.id}
+                      chapter={c}
+                      detected={detectedById.get(c.id) ?? null}
+                      checked={selected.has(c.id)}
+                      onToggle={() => toggle(c.id)}
+                      onEdit={() =>
+                        setEditingChapter({
+                          id: c.id,
+                          index: c.index,
+                          title: c.title,
+                        })
+                      }
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <Pagination page={pageClamped} totalPages={totalPages} onChange={setPage} />
+        </>
       )}
 
       <ConfirmDialog
@@ -442,6 +615,16 @@ function ChapterManager({ bookId }: { bookId: string }) {
           reindex.mutate(planSeq);
         }}
       />
+
+      {editingChapter && (
+        <ChapterEditPanel
+          bookId={bookId}
+          chapterId={editingChapter.id}
+          chapterIndex={editingChapter.index}
+          chapterTitle={editingChapter.title}
+          onClose={() => setEditingChapter(null)}
+        />
+      )}
     </section>
   );
 }
@@ -451,50 +634,68 @@ function ChapterRow({
   detected,
   checked,
   onToggle,
+  onEdit,
 }: {
   chapter: ChapterMeta;
   detected: number | null;
   checked: boolean;
   onToggle: () => void;
+  onEdit: () => void;
 }) {
   const mismatch = detected !== null && detected !== chapter.index;
   return (
-    <label
-      className={`flex cursor-pointer items-center gap-3 border-b border-hairline px-4 py-2 text-sm last:border-0 ${
+    <tr
+      onClick={onEdit}
+      className={`cursor-pointer border-b border-hairline transition-colors last:border-0 hover:bg-canvas ${
         checked ? 'bg-canvas' : ''
       }`}
     >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onToggle}
-        className="h-4 w-4 shrink-0 accent-ink-strong"
-      />
-      <span className="w-14 shrink-0 text-right font-mono text-xs text-ink-muted">
+      <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          className="h-4 w-4 shrink-0 accent-ink-strong"
+        />
+      </td>
+      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
         #{chapter.index}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-ink-strong">
-        {chapter.title}
-      </span>
-      {detected === null && (
-        <span className="shrink-0 rounded-full bg-pale-yellow px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-yellow">
-          Không có số
-        </span>
-      )}
-      {mismatch && (
-        <span className="shrink-0 rounded-full bg-pale-red px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-red">
-          Tên: {detected}
-        </span>
-      )}
-      {chapter.is_free && (
-        <span className="shrink-0 rounded-full bg-pale-green px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-green">
-          Free
-        </span>
-      )}
-      <span className="w-16 shrink-0 text-right font-mono text-[11px] text-ink-muted">
-        {chapter.word_count ? `${chapter.word_count} từ` : '—'}
-      </span>
-    </label>
+      </td>
+      <td className="px-4 py-2.5">
+        <span className="line-clamp-1 text-ink-strong">{chapter.title}</span>
+      </td>
+      <td className="px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {detected === null && (
+            <span className="shrink-0 rounded-full bg-pale-yellow px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-yellow">
+              Không có số
+            </span>
+          )}
+          {mismatch && (
+            <span className="shrink-0 rounded-full bg-pale-red px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-red">
+              Tên: {detected}
+            </span>
+          )}
+          {chapter.is_free && (
+            <span className="shrink-0 rounded-full bg-pale-green px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] text-clay-green">
+              Free
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-ink-muted">
+        {chapter.word_count ?? '—'}
+      </td>
+      <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+        <button
+          onClick={onEdit}
+          className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+          aria-label={`Sửa nội dung chương ${chapter.index}`}
+        >
+          <PencilIcon width={14} height={14} />
+        </button>
+      </td>
+    </tr>
   );
 }
 

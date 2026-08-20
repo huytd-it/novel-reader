@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { fetchMyRole } from '@/lib/api';
 import { SiteHeader } from '@/components/SiteHeader';
+import { AdminNav } from '@/components/admin/AdminNav';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 
@@ -59,16 +60,33 @@ export function AdminGate({
     );
   }
 
-  return <Shell wide={wide}>{children}</Shell>;
+  return (
+    <Shell wide={wide} withNav>
+      {children}
+    </Shell>
+  );
 }
 
-function Shell({ wide, children }: { wide: boolean; children: React.ReactNode }) {
+function Shell({
+  wide,
+  withNav = false,
+  children,
+}: {
+  wide: boolean;
+  withNav?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div className="min-h-dvh bg-canvas text-ink">
       <SiteHeader />
-      <main className={`mx-auto px-6 py-14 ${wide ? 'max-w-5xl' : 'max-w-5xl'}`}>
-        {children}
-      </main>
+      <div
+        className={`mx-auto px-6 py-14 ${wide ? 'max-w-8xl' : 'max-w-5xl'} ${
+          withNav ? 'lg:flex lg:items-start lg:gap-10' : ''
+        }`}
+      >
+        {withNav && <AdminNav />}
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
     </div>
   );
 }

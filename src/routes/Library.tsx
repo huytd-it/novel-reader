@@ -179,7 +179,7 @@ export default function Library() {
               'radial-gradient(60% 55% at 50% 0%, rgba(149,100,0,0.05), transparent 70%)',
           }}
         />
-        <div className="relative mx-auto max-w-5xl px-6 py-6 md:py-14">
+        <div className="relative mx-auto max-w-[1400px] px-6 py-6 md:py-14">
           <Reveal>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-ink-muted">
               Thư viện · Truyện chữ tiếng Việt
@@ -197,161 +197,201 @@ export default function Library() {
         </div>
       </section>
 
-      <main className="mx-auto max-w-5xl px-6 py-16">
-        {/* ---- Trang chủ thuần: kệ đọc tiếp + xếp hạng ---- */}
-        {!browsing && (
-          <>
-            <ContinueReading />
-            <RankingWidget />
-          </>
-        )}
-
-        {/* ---- Bộ lọc đa tiêu chí + từ khóa đang áp dụng ---- */}
-        {(genres.length > 0 || q) && (
-          <Reveal className="mb-10">
-            <div className="flex flex-wrap items-center gap-2">
-              {genres.length > 0 && (
-                <>
-                  <GenreChip
-                    active={selectedGenres.length === 0}
-                    onClick={() => setFacet('genre', null)}
-                  >
-                    Tất cả
-                  </GenreChip>
-                  {genres.map((g) => (
-                    <GenreChip
-                      key={g}
-                      active={selectedGenres.includes(g)}
-                      onClick={() => toggleGenre(g)}
-                    >
-                      {g}
-                    </GenreChip>
-                  ))}
-                </>
-              )}
-              {q && (
-                <button
-                  onClick={() => setFacet('q', null)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-ink-invert bg-ink-invert px-3.5 py-1.5 text-xs uppercase tracking-[0.05em] text-white"
-                >
-                  Tìm: “{q}”
-                  <CloseIcon width={13} height={13} />
-                </button>
-              )}
-            </div>
-
-            {/* Facet nâng cao */}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <FacetSelect
-                label="Tình trạng"
-                value={status ?? ''}
-                onChange={(v) => setFacet('status', v || null)}
-                options={[
-                  { value: '', label: 'Tất cả' },
-                  { value: 'ongoing', label: 'Đang ra' },
-                  { value: 'completed', label: 'Hoàn thành' },
-                ]}
-              />
-              <FacetSelect
-                label="Số chương"
-                value={minChapters ? String(minChapters) : ''}
-                onChange={(v) => setFacet('minch', v || null)}
-                options={[
-                  { value: '', label: 'Tất cả' },
-                  ...MIN_CHAPTER_OPTIONS.map((n) => ({
-                    value: String(n),
-                    label: `≥ ${n}`,
-                  })),
-                ]}
-              />
-              <FacetSelect
-                label="Sắp xếp"
-                value={sort ?? 'moi'}
-                onChange={(v) => setFacet('sort', v === 'moi' ? null : v)}
-                options={[
-                  { value: 'moi', label: 'Mới nhất' },
-                  { value: 'danhgia', label: 'Đánh giá' },
-                  { value: 'chuong', label: 'Số chương' },
-                ]}
-              />
-              {hasFilters && (
-                <button
-                  onClick={resetFilters}
-                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.05em] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-                >
-                  <CloseIcon width={13} height={13} />
-                  Đặt lại bộ lọc
-                </button>
-              )}
-            </div>
-          </Reveal>
-        )}
-
-        {/* ---- Chế độ duyệt: lưới kết quả ---- */}
-        {browsing && (
-          <>
-            {isLoading && <Spinner label="Đang tải thư viện…" />}
-            {isError && (
-              <p className="py-16 text-center text-ink-muted">
-                Không tải được danh sách truyện. Thử lại sau nhé.
-              </p>
-            )}
-            {!isLoading && !isError && filtered.length === 0 && (
-              <p className="py-16 text-center text-ink-muted">
-                {searching
-                  ? `Không tìm thấy truyện nào cho “${q}”.`
-                  : 'Không có truyện nào khớp bộ lọc.'}
-              </p>
-            )}
-
-            {filtered.length > 0 && (
+      <main className="mx-auto max-w-[1400px] px-6 py-16">
+        <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-12">
+          <div className="min-w-0">
+            {/* ---- Trang chủ thuần: kệ đọc tiếp + xếp hạng (mobile/tablet) ---- */}
+            {!browsing && (
               <>
-                <p className="mb-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
-                  {filtered.length} {searching ? `kết quả cho “${q}”` : 'truyện'}
-                </p>
-                <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                  {filtered.map((book, i) => (
-                    <Reveal
-                      key={book.id}
-                      delay={Math.min(i, 9) * 70}
-                      className="h-full"
-                    >
-                      <BookCard book={book} />
-                    </Reveal>
-                  ))}
+                <ContinueReading />
+                <div className="lg:hidden">
+                  <RankingWidget />
                 </div>
-                {searching && searchQuery.hasNextPage && (
-                  <div className="mt-10 text-center">
-                    <Button
-                      variant="hairline"
-                      disabled={searchQuery.isFetchingNextPage}
-                      onClick={() => void searchQuery.fetchNextPage()}
+              </>
+            )}
+
+            {/* ---- Bộ lọc đa tiêu chí + từ khóa đang áp dụng ---- */}
+            {(genres.length > 0 || q) && (
+              <Reveal className="mb-10">
+                <div className="flex flex-wrap items-center gap-2">
+                  {genres.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 lg:hidden">
+                      <GenreChip
+                        active={selectedGenres.length === 0}
+                        onClick={() => setFacet('genre', null)}
+                      >
+                        Tất cả
+                      </GenreChip>
+                      {genres.map((g) => (
+                        <GenreChip
+                          key={g}
+                          active={selectedGenres.includes(g)}
+                          onClick={() => toggleGenre(g)}
+                        >
+                          {g}
+                        </GenreChip>
+                      ))}
+                    </div>
+                  )}
+                  {q && (
+                    <button
+                      onClick={() => setFacet('q', null)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-ink-invert bg-ink-invert px-3.5 py-1.5 text-xs uppercase tracking-[0.05em] text-white"
                     >
-                      {searchQuery.isFetchingNextPage ? 'Đang tải…' : 'Xem thêm'}
-                    </Button>
-                  </div>
+                      Tìm: “{q}”
+                      <CloseIcon width={13} height={13} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Facet nâng cao */}
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <FacetSelect
+                    label="Tình trạng"
+                    value={status ?? ''}
+                    onChange={(v) => setFacet('status', v || null)}
+                    options={[
+                      { value: '', label: 'Tất cả' },
+                      { value: 'ongoing', label: 'Đang ra' },
+                      { value: 'completed', label: 'Hoàn thành' },
+                    ]}
+                  />
+                  <FacetSelect
+                    label="Số chương"
+                    value={minChapters ? String(minChapters) : ''}
+                    onChange={(v) => setFacet('minch', v || null)}
+                    options={[
+                      { value: '', label: 'Tất cả' },
+                      ...MIN_CHAPTER_OPTIONS.map((n) => ({
+                        value: String(n),
+                        label: `≥ ${n}`,
+                      })),
+                    ]}
+                  />
+                  <FacetSelect
+                    label="Sắp xếp"
+                    value={sort ?? 'moi'}
+                    onChange={(v) => setFacet('sort', v === 'moi' ? null : v)}
+                    options={[
+                      { value: 'moi', label: 'Mới nhất' },
+                      { value: 'danhgia', label: 'Đánh giá' },
+                      { value: 'chuong', label: 'Số chương' },
+                    ]}
+                  />
+                  {hasFilters && (
+                    <button
+                      onClick={resetFilters}
+                      className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.05em] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      <CloseIcon width={13} height={13} />
+                      Đặt lại bộ lọc
+                    </button>
+                  )}
+                </div>
+              </Reveal>
+            )}
+
+            {/* ---- Chế độ duyệt: lưới kết quả ---- */}
+            {browsing && (
+              <>
+                {isLoading && <Spinner label="Đang tải thư viện…" />}
+                {isError && (
+                  <p className="py-16 text-center text-ink-muted">
+                    Không tải được danh sách truyện. Thử lại sau nhé.
+                  </p>
+                )}
+                {!isLoading && !isError && filtered.length === 0 && (
+                  <p className="py-16 text-center text-ink-muted">
+                    {searching
+                      ? `Không tìm thấy truyện nào cho “${q}”.`
+                      : 'Không có truyện nào khớp bộ lọc.'}
+                  </p>
+                )}
+
+                {filtered.length > 0 && (
+                  <>
+                    <p className="mb-6 font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
+                      {filtered.length}{' '}
+                      {searching ? `kết quả cho “${q}”` : 'truyện'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5">
+                      {filtered.map((book, i) => (
+                        <Reveal
+                          key={book.id}
+                          delay={Math.min(i, 9) * 70}
+                          className="h-full"
+                        >
+                          <BookCard book={book} />
+                        </Reveal>
+                      ))}
+                    </div>
+                    {searching && searchQuery.hasNextPage && (
+                      <div className="mt-10 text-center">
+                        <Button
+                          variant="hairline"
+                          disabled={searchQuery.isFetchingNextPage}
+                          onClick={() => void searchQuery.fetchNextPage()}
+                        >
+                          {searchQuery.isFetchingNextPage
+                            ? 'Đang tải…'
+                            : 'Xem thêm'}
+                        </Button>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}
-          </>
-        )}
 
-        {/* ---- Trang chủ thuần: các module nội dung ---- */}
-        {!browsing && (
-          <>
-            <ContentModule
-              title="Mới nhất"
-              books={books}
-              isLoading={booksQuery.isLoading}
-              emptyText="Chưa có truyện nào."
-            />
-            <ContentModule
-              title="Đã hoàn thành"
-              books={completedQuery.data}
-              isLoading={completedQuery.isLoading}
-            />
-          </>
-        )}
+            {/* ---- Trang chủ thuần: các module nội dung ---- */}
+            {!browsing && (
+              <>
+                <ContentModule
+                  title="Mới nhất"
+                  books={books}
+                  isLoading={booksQuery.isLoading}
+                  emptyText="Chưa có truyện nào."
+                />
+                <ContentModule
+                  title="Đã hoàn thành"
+                  books={completedQuery.data}
+                  isLoading={completedQuery.isLoading}
+                />
+              </>
+            )}
+          </div>
+
+          {/* ---- Sidebar desktop: Thể loại + Đề cử (bảng xếp hạng) ---- */}
+          {(genres.length > 0 || !browsing) && (
+            <aside className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
+              {genres.length > 0 && (
+                <div className="mb-10">
+                  <h3 className="mb-3 font-mono text-xs uppercase tracking-[0.18em] text-ink-muted">
+                    Thể loại
+                  </h3>
+                  <div className="flex flex-col gap-0.5">
+                    <SidebarGenreItem
+                      active={selectedGenres.length === 0}
+                      onClick={() => setFacet('genre', null)}
+                    >
+                      Tất cả
+                    </SidebarGenreItem>
+                    {genres.map((g) => (
+                      <SidebarGenreItem
+                        key={g}
+                        active={selectedGenres.includes(g)}
+                        onClick={() => toggleGenre(g)}
+                      >
+                        {g}
+                      </SidebarGenreItem>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!browsing && <RankingWidget compact />}
+            </aside>
+          )}
+        </div>
       </main>
     </div>
   );
@@ -374,6 +414,30 @@ function GenreChip({
         active
           ? 'border-ink-invert bg-ink-invert text-white'
           : 'border-hairline text-ink-muted hover:text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SidebarGenreItem({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150 ${
+        active
+          ? 'bg-ink-invert text-white'
+          : 'text-ink-muted hover:bg-surface hover:text-ink'
       }`}
     >
       {children}

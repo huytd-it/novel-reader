@@ -22,7 +22,7 @@ const PREVIEW_COUNT = 5;
 
 export default function AdminImport() {
   return (
-    <AdminGate next="/admin/import">
+    <AdminGate next="/admin/import" wide>
       <ImportWorkspace />
     </AdminGate>
   );

@@ -44,6 +44,7 @@ export default {
       },
       maxWidth: {
         reader: 'var(--reader-measure)',
+        '8xl': '96rem',
       },
       transitionDuration: {
         150: '150ms',

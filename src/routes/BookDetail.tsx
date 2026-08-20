@@ -1,17 +1,27 @@
+import { useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { fetchBookBySlug, fetchChapterList } from '@/lib/api';
+import { fetchBookBySlug, fetchChapterList, fetchMyRole } from '@/lib/api';
 import { fetchProgress } from '@/lib/progress';
 import { useAuth } from '@/lib/auth';
 import { useSeo } from '@/lib/seo';
+import { stripDiacritics } from '@/lib/text';
 import { SiteHeader } from '@/components/SiteHeader';
 import { BookActions } from '@/components/book/BookActions';
 import { Reviews } from '@/components/book/Reviews';
 import { StarRating } from '@/components/book/StarRating';
+import { ChapterEditPanel } from '@/components/book/ChapterEditPanel';
+import { BookFindReplace } from '@/components/book/BookFindReplace';
 import { Reveal } from '@/components/ui/Reveal';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
-import { CheckIcon, LockIcon } from '@/components/ui/icons';
+import {
+  CheckIcon,
+  LockIcon,
+  SearchIcon,
+  ChevronDownIcon,
+  PencilIcon,
+} from '@/components/ui/icons';
 
 // Xoay vòng pastel cho tag thể loại để tạo nhịp màu nhẹ.
 const GENRE_TONES = [
@@ -25,6 +35,22 @@ export default function BookDetail() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [chapterQuery, setChapterQuery] = useState('');
+  const [chapterOrder, setChapterOrder] = useState<'asc' | 'desc'>('asc');
+  const [editMode, setEditMode] = useState(false);
+  const [editingChapter, setEditingChapter] = useState<{
+    id: string;
+    index: number;
+    title: string;
+  } | null>(null);
+  const [showFindReplace, setShowFindReplace] = useState(false);
+
+  const roleQuery = useQuery({
+    queryKey: ['my-role', user?.id],
+    queryFn: () => fetchMyRole(user!.id),
+    enabled: !!user,
+  });
+  const isAdmin = roleQuery.data === 'admin';
 
   const bookQuery = useQuery({
     queryKey: ['book', slug],
@@ -100,6 +126,28 @@ export default function BookDetail() {
       : undefined,
   });
 
+  const chapters = chaptersQuery.data ?? [];
+  const progress = progressQuery.data;
+  const resumeChapter = progress
+    ? chapters.find((c) => c.id === progress.chapter_id)
+    : undefined;
+  // Truyện chữ đọc tuyến tính: chương trước vị trí hiện tại coi là đã đọc.
+  const currentIndex = resumeChapter?.index;
+
+  const visibleChapters = useMemo(() => {
+    const needle = stripDiacritics(chapterQuery.trim().toLowerCase());
+    const list = needle
+      ? chapters.filter((c) =>
+          stripDiacritics(c.title.toLowerCase()).includes(needle),
+        )
+      : chapters;
+    const sorted = [...list].sort((a, b) =>
+      chapterOrder === 'asc' ? a.index - b.index : b.index - a.index,
+    );
+    return sorted;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chaptersQuery.data ref đã ổn định, chapters chỉ là fallback []
+  }, [chaptersQuery.data, chapterQuery, chapterOrder]);
+
   if (bookQuery.isLoading) {
     return (
       <Shell>
@@ -123,14 +171,6 @@ export default function BookDetail() {
       </Shell>
     );
   }
-
-  const chapters = chaptersQuery.data ?? [];
-  const progress = progressQuery.data;
-  const resumeChapter = progress
-    ? chapters.find((c) => c.id === progress.chapter_id)
-    : undefined;
-  // Truyện chữ đọc tuyến tính: chương trước vị trí hiện tại coi là đã đọc.
-  const currentIndex = resumeChapter?.index;
 
   return (
     <Shell>
@@ -226,26 +266,92 @@ export default function BookDetail() {
       </Reveal>
 
       <section>
-        <div className="mb-4 flex items-baseline justify-between border-b border-hairline pb-3">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline pb-3">
           <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-ink-strong">
             Mục lục
           </h2>
-          <span className="font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
-            {chapters.length} chương
-          </span>
+          <div className="flex items-center gap-3">
+            {isAdmin && (
+              <button
+                onClick={() => setEditMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] uppercase tracking-[0.05em] transition-colors ${
+                  editMode
+                    ? 'bg-pale-blue text-clay-blue'
+                    : 'border border-hairline text-ink-muted hover:text-ink'
+                }`}
+              >
+                <PencilIcon width={12} height={12} />
+                Chế độ sửa {editMode ? '· Bật' : ''}
+              </button>
+            )}
+            <span className="font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
+              {chapters.length} chương
+            </span>
+          </div>
         </div>
-        {chaptersQuery.isLoading && <Spinner label="Đang tải mục lục…" />}
+
+        {isAdmin && editMode && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-hairline bg-canvas px-3 py-2.5">
+            <p className="text-xs text-ink-muted">
+              Chế độ sửa đang bật — bấm biểu tượng bút để sửa nội dung 1 chương.
+            </p>
+            <Button variant="hairline" onClick={() => setShowFindReplace(true)}>
+              Tìm &amp; thay thế toàn truyện
+            </Button>
+          </div>
+        )}
+
         {chapters.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[200px] flex-1">
+              <SearchIcon
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                width={15}
+                height={15}
+              />
+              <input
+                type="text"
+                value={chapterQuery}
+                onChange={(e) => setChapterQuery(e.target.value)}
+                placeholder="Tìm chương theo tên…"
+                className="w-full rounded-md border border-hairline bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-ink"
+              />
+            </div>
+            <button
+              onClick={() =>
+                setChapterOrder((o) => (o === 'asc' ? 'desc' : 'asc'))
+              }
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-2 text-xs uppercase tracking-[0.05em] text-ink-muted transition-colors hover:text-ink"
+            >
+              {chapterOrder === 'asc' ? 'Cũ nhất trước' : 'Mới nhất trước'}
+              <ChevronDownIcon
+                width={13}
+                height={13}
+                className={`transition-transform duration-150 ${
+                  chapterOrder === 'desc' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+        )}
+
+        {chaptersQuery.isLoading && <Spinner label="Đang tải mục lục…" />}
+        {chapters.length > 0 && visibleChapters.length === 0 && (
+          <p className="py-10 text-center text-sm text-ink-muted">
+            Không tìm thấy chương nào khớp “{chapterQuery}”.
+          </p>
+        )}
+        {visibleChapters.length > 0 && (
           <ul>
-            {chapters.map((c) => {
+            {visibleChapters.map((c) => {
               const isRead =
                 currentIndex !== undefined && c.index < currentIndex;
               const isCurrent = c.index === currentIndex;
               return (
-              <li key={c.id} className="border-b border-hairline">
+              <li key={c.id} className="flex items-center border-b border-hairline">
                 <Link
                   to={`/doc/${book.slug}/${c.index}`}
-                  className="flex items-center gap-4 py-3.5 transition-colors duration-150 hover:bg-surface"
+                  className="flex flex-1 items-center gap-4 py-3.5 transition-colors duration-150 hover:bg-surface"
                 >
                   <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-ink-muted">
                     {c.index.toString().padStart(2, '0')}
@@ -280,6 +386,17 @@ export default function BookDetail() {
                     />
                   )}
                 </Link>
+                {isAdmin && editMode && (
+                  <button
+                    onClick={() =>
+                      setEditingChapter({ id: c.id, index: c.index, title: c.title })
+                    }
+                    className="ml-2 shrink-0 rounded-md p-2 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+                    aria-label={`Sửa nội dung chương ${c.index}`}
+                  >
+                    <PencilIcon width={15} height={15} />
+                  </button>
+                )}
               </li>
               );
             })}
@@ -292,6 +409,19 @@ export default function BookDetail() {
         bookSlug={book.slug}
         canReview={(currentIndex ?? 0) >= 3}
       />
+
+      {isAdmin && editingChapter && (
+        <ChapterEditPanel
+          bookId={book.id}
+          chapterId={editingChapter.id}
+          chapterIndex={editingChapter.index}
+          chapterTitle={editingChapter.title}
+          onClose={() => setEditingChapter(null)}
+        />
+      )}
+      {isAdmin && showFindReplace && (
+        <BookFindReplace bookId={book.id} onClose={() => setShowFindReplace(false)} />
+      )}
     </Shell>
   );
 }
