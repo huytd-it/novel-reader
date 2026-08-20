@@ -56,6 +56,32 @@
   .reader-prose p:last-child {
     margin-bottom: 0;
   }
+
+  /* Scrollbar mục lục: mảnh, trung tính và đồng bộ với theme đọc. */
+  .toc-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .toc-scroll::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .toc-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .toc-scroll::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--border);
+    background-clip: padding-box;
+  }
+
+  .toc-scroll:hover::-webkit-scrollbar-thumb {
+    background: var(--muted);
+    background-clip: padding-box;
+  }
 }
 
 @layer components {

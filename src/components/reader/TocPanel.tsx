@@ -73,9 +73,14 @@ export function TocPanel({
             aria-label="Đóng mục lục"
             onClick={onClose}
           />
-          <div className="sheet-panel absolute inset-x-0 bottom-0 flex max-h-[80vh] flex-col rounded-t-2xl border-t border-border bg-surface shadow-xl sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:top-4 sm:w-[400px] sm:-translate-x-1/2 sm:rounded-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-border p-4">
-              <h2 className="font-sans text-base font-semibold">Mục lục</h2>
+          <div className="sheet-panel absolute inset-x-0 bottom-0 flex max-h-[82dvh] flex-col rounded-t-2xl border-t border-border bg-surface shadow-xl sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:top-4 sm:w-[420px] sm:-translate-x-1/2 sm:rounded-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+              <div>
+                <h2 className="font-sans text-base font-semibold">Mục lục</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Chương {currentIndex} · {chapters.length} chương
+                </p>
+              </div>
               <IconButton label="Đóng" onClick={onClose}>
                 <CloseIcon />
               </IconButton>
@@ -86,15 +91,17 @@ export function TocPanel({
         </div>
       )}
 
-      {/* Desktop: sidebar cố định, luôn hiển thị, không cần mở/đóng. Neo theo
-          tâm viewport (như cột đọc) chứ không theo mép trái, để không dính
-          lề khi màn hình rất rộng; sàn 1.5rem khi màn hình vừa đủ xl. */}
+      {/* Desktop: sidebar cố định ở lề trái, đủ rộng để đọc tiêu đề dài mà
+          không lấn vào cột nội dung chính. */}
       <aside
-        className="fixed left-[max(1.5rem,calc(50%-40rem))] top-20 z-20 hidden max-h-[calc(100vh-9rem)] w-64 flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-sm xl:flex"
+        className="fixed inset-y-0 left-0 z-20 hidden w-[19rem] flex-col overflow-hidden border-r border-border bg-surface pt-12 xl:flex"
         aria-label="Mục lục"
       >
-        <div className="border-b border-border p-4">
+        <div className="px-5 py-4">
           <h2 className="font-sans text-sm font-semibold">Mục lục</h2>
+          <p className="mt-1 text-xs text-muted">
+            Chương {currentIndex} · {chapters.length} chương
+          </p>
         </div>
         <TocSearch q={q} onChange={setQ} />
         <TocList chapters={visible} query={q} currentIndex={currentIndex} onGo={go} />
@@ -111,7 +118,7 @@ function TocSearch({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="relative shrink-0 px-4 pt-3">
+    <div className="relative shrink-0 px-4 pt-2">
       <SearchIcon
         className="pointer-events-none absolute left-7 top-1/2 -translate-y-1/2 text-muted"
         width={15}
@@ -156,19 +163,21 @@ function TocList({
   }
 
   return (
-    <div className="mt-2 flex-1 overflow-y-auto px-2 pb-4">
-      <ul>
+    <div className="toc-scroll mt-2 flex-1 overflow-y-auto px-2 pb-2">
+      <ul className="space-y-0.5">
         {chapters.map((c) => {
           const isCurrent = c.index === currentIndex;
           return (
             <li key={c.id} ref={isCurrent ? currentRef : undefined}>
               <button
                 onClick={() => onGo(c.index)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
-                  isCurrent ? 'bg-bg text-accent' : 'text-text hover:bg-bg'
+                className={`flex w-full items-center gap-2 rounded-lg border-l-2 px-2.5 py-2 text-left text-sm transition-colors duration-150 ${
+                  isCurrent
+                    ? 'border-accent bg-bg font-medium text-text'
+                    : 'border-transparent text-text hover:bg-bg'
                 }`}
               >
-                <span className="w-9 shrink-0 font-sans text-xs tabular-nums text-muted">
+                <span className={`w-8 shrink-0 font-sans text-xs tabular-nums ${isCurrent ? 'text-accent' : 'text-muted'}`}>
                   {c.index}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{c.title}</span>

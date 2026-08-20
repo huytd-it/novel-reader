@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   BookmarkFilledIcon,
   BookmarkIcon,
-  ListIcon,
   PencilIcon,
   SearchIcon,
   SettingsIcon,
@@ -46,21 +45,27 @@ export function ReaderToolbar({
   const navigate = useNavigate();
 
   return (
-    <div
-      className={`fixed inset-x-0 top-0 z-30 border-b border-border bg-bg transition-transform duration-200 ${
+    <header
+      className={`fixed inset-x-0 top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm transition-transform duration-200 ${
         visible ? 'translate-y-0' : '-translate-y-full'
       }`}
     >
-      <div className="mx-auto flex h-14 max-w-reader items-center gap-1 px-2">
+      <div className="mx-auto flex h-12 max-w-reader items-center gap-1 px-2 sm:px-3">
         <IconButton
           label="Về trang truyện"
           onClick={() => navigate(`/truyen/${bookSlug}`)}
         >
           <ArrowLeft />
         </IconButton>
-        <p className="flex-1 truncate px-2 font-sans text-sm text-muted">
+        <button
+          type="button"
+          onClick={onOpenToc}
+          className="min-w-0 flex-1 truncate px-2 text-left font-sans text-sm font-medium text-text transition-colors hover:text-accent"
+          aria-label={`Mở mục lục của ${bookTitle}`}
+          title="Mở mục lục"
+        >
           {bookTitle}
-        </p>
+        </button>
         {isAdmin && editMode && onOpenFindReplace && (
           <IconButton label="Tìm & thay thế toàn truyện" onClick={onOpenFindReplace}>
             <SearchIcon />
@@ -68,7 +73,7 @@ export function ReaderToolbar({
         )}
         {isAdmin && onToggleEdit && (
           <IconButton
-            label={editMode ? 'Tắt chế độ sửa' : 'Bật chế độ sửa'}
+            label={editMode ? 'Tắt sửa bằng bôi đen' : 'Sửa bằng bôi đen'}
             onClick={onToggleEdit}
             className={editMode ? 'text-accent' : undefined}
           >
@@ -84,13 +89,10 @@ export function ReaderToolbar({
             {bookmarked ? <BookmarkFilledIcon /> : <BookmarkIcon />}
           </IconButton>
         )}
-        <IconButton label="Mục lục" onClick={onOpenToc} className="xl:hidden">
-          <ListIcon />
-        </IconButton>
         <IconButton label="Cài đặt đọc" onClick={onOpenSettings}>
           <SettingsIcon />
         </IconButton>
       </div>
-    </div>
+    </header>
   );
 }

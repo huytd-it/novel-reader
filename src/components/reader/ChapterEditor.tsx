@@ -14,6 +14,7 @@ interface ChapterEditorProps {
   bookSlug: string;
   chapterId: string;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 /**
@@ -26,6 +27,7 @@ export function ChapterEditor({
   bookSlug,
   chapterId,
   chapterIndex,
+  compact = false,
 }: ChapterEditorProps) {
   const queryClient = useQueryClient();
 
@@ -75,14 +77,18 @@ export function ChapterEditor({
   });
 
   return (
-    <div className="mx-auto max-w-reader px-5 pb-8 sm:px-0">
+    <div className={`mx-auto max-w-reader px-5 pb-8 pt-4 sm:px-0 ${compact ? '' : 'sm:pt-0'}`}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="font-sans text-xs uppercase tracking-wide text-muted">
-          Đang sửa chương {chapterIndex}
-        </p>
+        {!compact && (
+          <p className="font-sans text-xs uppercase tracking-wide text-muted">
+            Đang sửa chương {chapterIndex}
+          </p>
+        )}
         <button
           onClick={() => setShowHistory((v) => !v)}
           className={`inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:text-text ${
+            compact ? 'ml-auto' : ''
+          } ${
             showHistory ? 'bg-surface text-text' : ''
           }`}
         >

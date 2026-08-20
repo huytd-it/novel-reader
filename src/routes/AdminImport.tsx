@@ -43,11 +43,22 @@ interface ChapterRow {
   selected: boolean; // included && nằm trong range → sẽ nhập
 }
 
+interface QueuedEpub {
+  id: string;
+  file: File;
+  status: 'parsing' | 'ready' | 'importing' | 'imported' | 'error';
+  prepared?: PreparedImport;
+  error?: string;
+  result?: AdminImportResult;
+}
+
 function ImportWorkspace() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [prepared, setPrepared] = useState<PreparedImport | null>(null);
-  const [fileName, setFileName] = useState<string>('');
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueuedEpub[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
 
@@ -55,7 +66,7 @@ function ImportWorkspace() {
   const [slug, setSlug] = useState('');
   const [titleOverride, setTitleOverride] = useState('');
   const [authorOverride, setAuthorOverride] = useState('');
-  const [free, setFree] = useState(5);
+  const [free, setFree] = useState(0);
   const [publish, setPublish] = useState(false);
   const [mode, setMode] = useState<ImportMode>('replace');
 
@@ -65,37 +76,174 @@ function ImportWorkspace() {
   const [rangeTo, setRangeTo] = useState('');
 
   const [importing, setImporting] = useState(false);
+  const [batchImporting, setBatchImporting] = useState(false);
   const [result, setResult] = useState<AdminImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
-  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setParsing(true);
-    setParseError(null);
+  function resetImportForm(nextPrepared: PreparedImport) {
+    setPrepared(nextPrepared);
+    setSlug(slugify(nextPrepared.parsed.metaTitle));
+    setTitleOverride('');
+    setAuthorOverride('');
+    setFree(Math.ceil(nextPrepared.parsed.chapters.length / 2));
+    setPublish(false);
+    setMode('replace');
+    setExcluded(new Set());
+    setRangeFrom('');
+    setRangeTo('');
     setResult(null);
     setImportError(null);
-    try {
-      const p = await prepareEpub(file);
-      setPrepared(p);
-      setFileName(file.name);
-      setSlug(slugify(p.parsed.metaTitle));
-      setTitleOverride('');
-      setAuthorOverride('');
-      setFree(5);
-      setPublish(false);
-      setMode('replace');
-      setExcluded(new Set());
-      setRangeFrom('');
-      setRangeTo('');
-    } catch (err) {
-      setPrepared(null);
-      setParseError(
-        err instanceof Error ? err.message : 'Không đọc được file EPUB.',
-      );
-    } finally {
-      setParsing(false);
+  }
+
+  function selectQueuedEpub(item: QueuedEpub) {
+    if (item.status !== 'ready' || !item.prepared) return;
+    setActiveId(item.id);
+    resetImportForm(item.prepared);
+  }
+
+  function isEpub(file: File) {
+    return (
+      file.name.toLowerCase().endsWith('.epub') ||
+      file.type === 'application/epub+zip'
+    );
+  }
+
+  async function addFiles(fileList: FileList | File[]) {
+    const files = Array.from(fileList);
+    const epubFiles = files.filter(isEpub);
+    const rejectedCount = files.length - epubFiles.length;
+
+    if (rejectedCount > 0) {
+      setParseError('Chỉ hỗ trợ file EPUB (.epub).');
+    } else {
+      setParseError(null);
     }
+    if (epubFiles.length === 0) return;
+
+    const existing = new Set(queue.map((item) => item.id));
+    const newItems = epubFiles
+      .map((file) => ({
+        id: `${file.name}-${file.size}-${file.lastModified}`,
+        file,
+        status: 'parsing' as const,
+      }))
+      .filter((item) => !existing.has(item.id));
+
+    if (newItems.length === 0) return;
+    setQueue((prev) => [...prev, ...newItems]);
+    setParsing(true);
+    setResult(null);
+    setImportError(null);
+
+    let shouldSelectFirst = prepared === null;
+    for (const item of newItems) {
+      try {
+        const nextPrepared = await prepareEpub(item.file);
+        const readyItem: QueuedEpub = {
+          ...item,
+          status: 'ready',
+          prepared: nextPrepared,
+        };
+        setQueue((prev) =>
+          prev.map((queued) =>
+            queued.id === item.id ? readyItem : queued,
+          ),
+        );
+        if (shouldSelectFirst) {
+          setActiveId(item.id);
+          resetImportForm(nextPrepared);
+          shouldSelectFirst = false;
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Không đọc được file EPUB.';
+        setQueue((prev) =>
+          prev.map((queued) =>
+            queued.id === item.id
+              ? { ...queued, status: 'error', error: message }
+              : queued,
+          ),
+        );
+      }
+    }
+    setParsing(false);
+  }
+
+  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    if (e.target.files) void addFiles(e.target.files);
+    e.target.value = '';
+  }
+
+  function removeQueuedEpub(id: string) {
+    setQueue((prev) => prev.filter((item) => item.id !== id));
+    if (activeId === id) {
+      setActiveId(null);
+      setPrepared(null);
+      setResult(null);
+      setImportError(null);
+    }
+  }
+
+  function defaultImportInput(nextPrepared: PreparedImport) {
+    const assigned = assignChapterIndexes(
+      nextPrepared.parsed.chapters.map((chapter) => chapter.title),
+    );
+    const importChapters: ImportChapter[] = nextPrepared.parsed.chapters.map(
+      (chapter, pos) => ({
+        title: chapter.title,
+        content: chapter.content,
+        index: assigned[pos].index,
+      }),
+    );
+
+    return {
+      slug: slugify(nextPrepared.parsed.metaTitle),
+      title: nextPrepared.parsed.metaTitle,
+      author: nextPrepared.parsed.metaAuthor || undefined,
+      free: Math.ceil(importChapters.length / 2),
+      publish: false,
+      mode: 'replace' as const,
+      chapters: importChapters,
+      parsed: nextPrepared.parsed,
+      coverBase64: nextPrepared.coverBase64,
+    };
+  }
+
+  async function importQueueWithDefaults() {
+    const items = queue.filter(
+      (item) => item.status === 'ready' && item.prepared,
+    );
+    if (items.length === 0) return;
+
+    setBatchImporting(true);
+    for (const item of items) {
+      setQueue((prev) =>
+        prev.map((queued) =>
+          queued.id === item.id ? { ...queued, status: 'importing' } : queued,
+        ),
+      );
+      try {
+        const res = await adminImport(defaultImportInput(item.prepared!));
+        setQueue((prev) =>
+          prev.map((queued) =>
+            queued.id === item.id
+              ? { ...queued, status: 'imported', result: res, error: undefined }
+              : queued,
+          ),
+        );
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Có lỗi khi nhập truyện.';
+        setQueue((prev) =>
+          prev.map((queued) =>
+            queued.id === item.id
+              ? { ...queued, status: 'error', error: message }
+              : queued,
+          ),
+        );
+      }
+    }
+    setBatchImporting(false);
   }
 
   const chapters = useMemo(() => prepared?.parsed.chapters ?? [], [prepared]);
@@ -177,6 +325,15 @@ function ImportWorkspace() {
         coverBase64: prepared.coverBase64,
       });
       setResult(res);
+      if (activeId) {
+        setQueue((prev) =>
+          prev.map((item) =>
+            item.id === activeId
+              ? { ...item, status: 'imported', result: res, error: undefined }
+              : item,
+          ),
+        );
+      }
     } catch (err) {
       setImportError(
         err instanceof Error ? err.message : 'Có lỗi khi nhập truyện.',
@@ -189,6 +346,7 @@ function ImportWorkspace() {
   const slugValid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
   const canImport =
     !!prepared && slugValid && !importing && selectedRows.length > 0;
+  const readyQueueCount = queue.filter((item) => item.status === 'ready').length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -213,17 +371,111 @@ function ImportWorkspace() {
           ref={fileRef}
           type="file"
           accept=".epub,application/epub+zip"
+          multiple
           onChange={onPickFile}
           className="hidden"
         />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="solid" onClick={() => fileRef.current?.click()}>
-            Chọn file EPUB
-          </Button>
-          {fileName && (
-            <span className="font-mono text-xs text-ink-muted">{fileName}</span>
-          )}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => fileRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              fileRef.current?.click();
+            }
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragOver={(e) => e.preventDefault()}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) setIsDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            void addFiles(e.dataTransfer.files);
+          }}
+          className={`group flex min-h-40 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center outline-none transition-colors focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-ink/20 ${
+            isDragging
+              ? 'border-ink bg-canvas'
+              : 'border-hairline bg-surface hover:border-ink-muted hover:bg-canvas'
+          }`}
+        >
+          <span className="font-display text-lg font-medium text-ink-strong">
+            Kéo thả EPUB vào đây
+          </span>
+          <span className="mt-1 text-sm text-ink-muted">
+            hoặc bấm để chọn nhiều tệp cùng lúc
+          </span>
+          <span className="mt-3 font-mono text-xs text-ink-muted">
+            Chỉ nhận .epub · mỗi tệp sẽ được phân tích trong trình duyệt
+          </span>
         </div>
+        {queue.length > 0 && (
+          <div className="mt-3 overflow-hidden rounded-xl border border-hairline bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
+              <span className="text-xs text-ink-muted">
+                {queue.length} tệp trong hàng chờ
+                {parsing && ' · Đang phân tích…'}
+              </span>
+              <Button
+                variant="solid"
+                disabled={
+                  parsing || batchImporting || importing || readyQueueCount === 0
+                }
+                onClick={() => void importQueueWithDefaults()}
+                className="px-3 py-1.5 text-xs"
+              >
+                {batchImporting
+                  ? 'Đang nhập hàng chờ…'
+                  : `Nhập ${readyQueueCount} tệp mặc định`}
+              </Button>
+            </div>
+            <p className="border-b border-hairline px-4 py-2 text-xs text-ink-muted">
+              Mặc định: nhập toàn bộ chương, miễn phí 50%, giữ nháp và thay nội dung cũ nếu trùng slug.
+            </p>
+            <div className="divide-y divide-hairline">
+              {queue.map((item) => (
+                <div
+                  key={item.id}
+                  className={`flex items-center gap-3 px-4 py-3 text-sm ${
+                    item.id === activeId ? 'bg-canvas' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={item.status !== 'ready'}
+                    onClick={() => selectQueuedEpub(item)}
+                    className="min-w-0 flex-1 text-left disabled:cursor-default"
+                  >
+                    <span className="block truncate font-medium text-ink-strong">
+                      {item.file.name}
+                    </span>
+                    <span className={`mt-0.5 block text-xs ${item.status === 'error' ? 'text-clay-red' : 'text-ink-muted'}`}>
+                      {item.status === 'parsing' && 'Đang phân tích'}
+                      {item.status === 'ready' && (item.id === activeId ? 'Đang chỉnh sửa' : 'Sẵn sàng để xem lại')}
+                      {item.status === 'importing' && 'Đang nhập với cấu hình mặc định'}
+                      {item.status === 'imported' && `Đã nhập ${item.result?.chapters ?? 0} chương`}
+                      {item.status === 'error' && item.error}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeQueuedEpub(item.id)}
+                    disabled={item.status === 'importing'}
+                    className="shrink-0 text-xs text-ink-muted underline underline-offset-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label={`Bỏ ${item.file.name} khỏi hàng chờ`}
+                  >
+                    Bỏ
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {parsing && <Spinner label="Đang phân tích EPUB…" />}
         {parseError && (
           <p className="mt-3 text-sm text-clay-red">{parseError}</p>

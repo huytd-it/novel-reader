@@ -8,7 +8,7 @@
 -- Bảng + RLS
 -- ------------------------------------------------------------------
 create table if not exists public.genres (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   name text unique not null,
   created_at timestamptz default now()
 );
