@@ -6,17 +6,20 @@ interface ChapterNavProps {
   prevIndex: number | null;
   nextIndex: number | null;
   nextTitle?: string;
+  onOpenToc: () => void;
 }
 
 /**
  * Khối kết chương: ornament nhỏ + nút "Chương sau" nổi bật (kèm tên chương
- * nếu có) + hàng phụ Chương trước / Mục lục.
+ * nếu có) + hàng phụ Chương trước / Mục lục. "Mục lục" mở panel tại chỗ
+ * (TocPanel) thay vì điều hướng về trang truyện.
  */
 export function ChapterNav({
   bookSlug,
   prevIndex,
   nextIndex,
   nextTitle,
+  onOpenToc,
 }: ChapterNavProps) {
   return (
     <nav className="mx-auto max-w-reader px-5 pb-24 sm:px-0">
@@ -65,13 +68,13 @@ export function ChapterNav({
           <span />
         )}
 
-        <Link
-          to={`/truyen/${bookSlug}`}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 font-sans text-sm text-muted transition-colors duration-150 hover:text-text"
+        <button
+          onClick={onOpenToc}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 font-sans text-sm text-muted transition-colors duration-150 hover:text-text xl:hidden"
         >
           <ListIcon width={16} height={16} />
           Mục lục
-        </Link>
+        </button>
       </div>
     </nav>
   );

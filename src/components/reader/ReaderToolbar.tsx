@@ -5,6 +5,8 @@ import {
   BookmarkFilledIcon,
   BookmarkIcon,
   ListIcon,
+  PencilIcon,
+  SearchIcon,
   SettingsIcon,
 } from '@/components/ui/icons';
 
@@ -13,9 +15,15 @@ interface ReaderToolbarProps {
   bookSlug: string;
   visible: boolean;
   onOpenSettings: () => void;
+  onOpenToc: () => void;
   /** Chỉ hiện nút đánh dấu khi Reader truyền handler (user đã đăng nhập). */
   bookmarked?: boolean;
   onToggleBookmark?: () => void;
+  /** Chỉ admin mới thấy — bật/tắt sửa nội dung chương + tìm & thay thế toàn truyện. */
+  isAdmin?: boolean;
+  editMode?: boolean;
+  onToggleEdit?: () => void;
+  onOpenFindReplace?: () => void;
 }
 
 /**
@@ -27,8 +35,13 @@ export function ReaderToolbar({
   bookSlug,
   visible,
   onOpenSettings,
+  onOpenToc,
   bookmarked = false,
   onToggleBookmark,
+  isAdmin = false,
+  editMode = false,
+  onToggleEdit,
+  onOpenFindReplace,
 }: ReaderToolbarProps) {
   const navigate = useNavigate();
 
@@ -48,6 +61,20 @@ export function ReaderToolbar({
         <p className="flex-1 truncate px-2 font-sans text-sm text-muted">
           {bookTitle}
         </p>
+        {isAdmin && editMode && onOpenFindReplace && (
+          <IconButton label="Tìm & thay thế toàn truyện" onClick={onOpenFindReplace}>
+            <SearchIcon />
+          </IconButton>
+        )}
+        {isAdmin && onToggleEdit && (
+          <IconButton
+            label={editMode ? 'Tắt chế độ sửa' : 'Bật chế độ sửa'}
+            onClick={onToggleEdit}
+            className={editMode ? 'text-accent' : undefined}
+          >
+            <PencilIcon />
+          </IconButton>
+        )}
         {onToggleBookmark && (
           <IconButton
             label={bookmarked ? 'Bỏ đánh dấu chương' : 'Đánh dấu chương'}
@@ -57,10 +84,7 @@ export function ReaderToolbar({
             {bookmarked ? <BookmarkFilledIcon /> : <BookmarkIcon />}
           </IconButton>
         )}
-        <IconButton
-          label="Mục lục"
-          onClick={() => navigate(`/truyen/${bookSlug}`)}
-        >
+        <IconButton label="Mục lục" onClick={onOpenToc} className="xl:hidden">
           <ListIcon />
         </IconButton>
         <IconButton label="Cài đặt đọc" onClick={onOpenSettings}>

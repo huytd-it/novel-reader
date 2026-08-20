@@ -5,6 +5,7 @@ const ITEMS = [
   { to: '/admin/import', label: 'Nhập truyện' },
   { to: '/admin/analytics', label: 'Thống kê' },
   { to: '/admin/announcements', label: 'Thông báo' },
+  { to: '/admin/genres', label: 'Thể loại' },
 ] as const;
 
 /** Left nav cố định cho mọi trang /admin/* — bọc bởi AdminGate khi đã xác thực admin. */

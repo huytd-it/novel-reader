@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   fetchFilteredBooks,
@@ -27,8 +27,19 @@ const MIN_CHAPTER_OPTIONS = [10, 50, 100, 300];
 
 export default function Library() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { hash } = useLocation();
   const q = searchParams.get('q') ?? '';
   const searching = q.trim().length > 0;
+
+  // Link "Xếp hạng" trên nav → về trang chủ và cuộn tới bảng xếp hạng.
+  useEffect(() => {
+    if (hash === '#xep-hang') {
+      document.getElementById('xep-hang')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }
+  }, [hash]);
 
   // Facets từ URL (đồng bộ 2 chiều, SPA không reload).
   const selectedGenres = (searchParams.get('genre') ?? '')
@@ -388,7 +399,11 @@ export default function Library() {
                   </div>
                 </div>
               )}
-              {!browsing && <RankingWidget compact />}
+              {!browsing && (
+                <div id="xep-hang">
+                  <RankingWidget compact />
+                </div>
+              )}
             </aside>
           )}
         </div>

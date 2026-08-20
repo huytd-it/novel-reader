@@ -10,8 +10,6 @@ import { SiteHeader } from '@/components/SiteHeader';
 import { BookActions } from '@/components/book/BookActions';
 import { Reviews } from '@/components/book/Reviews';
 import { StarRating } from '@/components/book/StarRating';
-import { ChapterEditPanel } from '@/components/book/ChapterEditPanel';
-import { BookFindReplace } from '@/components/book/BookFindReplace';
 import { Reveal } from '@/components/ui/Reveal';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
@@ -37,13 +35,6 @@ export default function BookDetail() {
   const { user } = useAuth();
   const [chapterQuery, setChapterQuery] = useState('');
   const [chapterOrder, setChapterOrder] = useState<'asc' | 'desc'>('asc');
-  const [editMode, setEditMode] = useState(false);
-  const [editingChapter, setEditingChapter] = useState<{
-    id: string;
-    index: number;
-    title: string;
-  } | null>(null);
-  const [showFindReplace, setShowFindReplace] = useState(false);
 
   const roleQuery = useQuery({
     queryKey: ['my-role', user?.id],
@@ -259,6 +250,19 @@ export default function BookDetail() {
                   </Button>
                 )
               )}
+              {isAdmin && chapters.length > 0 && (
+                <Button
+                  variant="hairline"
+                  onClick={() =>
+                    navigate(
+                      `/doc/${book.slug}/${resumeChapter?.index ?? 1}?edit=1`,
+                    )
+                  }
+                >
+                  <PencilIcon width={13} height={13} />
+                  Chỉnh sửa nội dung
+                </Button>
+              )}
               <BookActions bookId={book.id} />
             </div>
           </div>
@@ -270,36 +274,10 @@ export default function BookDetail() {
           <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-ink-strong">
             Mục lục
           </h2>
-          <div className="flex items-center gap-3">
-            {isAdmin && (
-              <button
-                onClick={() => setEditMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] uppercase tracking-[0.05em] transition-colors ${
-                  editMode
-                    ? 'bg-pale-blue text-clay-blue'
-                    : 'border border-hairline text-ink-muted hover:text-ink'
-                }`}
-              >
-                <PencilIcon width={12} height={12} />
-                Chế độ sửa {editMode ? '· Bật' : ''}
-              </button>
-            )}
-            <span className="font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
-              {chapters.length} chương
-            </span>
-          </div>
+          <span className="font-mono text-xs uppercase tracking-[0.06em] text-ink-muted">
+            {chapters.length} chương
+          </span>
         </div>
-
-        {isAdmin && editMode && (
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-hairline bg-canvas px-3 py-2.5">
-            <p className="text-xs text-ink-muted">
-              Chế độ sửa đang bật — bấm biểu tượng bút để sửa nội dung 1 chương.
-            </p>
-            <Button variant="hairline" onClick={() => setShowFindReplace(true)}>
-              Tìm &amp; thay thế toàn truyện
-            </Button>
-          </div>
-        )}
 
         {chapters.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -386,10 +364,10 @@ export default function BookDetail() {
                     />
                   )}
                 </Link>
-                {isAdmin && editMode && (
+                {isAdmin && (
                   <button
                     onClick={() =>
-                      setEditingChapter({ id: c.id, index: c.index, title: c.title })
+                      navigate(`/doc/${book.slug}/${c.index}?edit=1`)
                     }
                     className="ml-2 shrink-0 rounded-md p-2 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
                     aria-label={`Sửa nội dung chương ${c.index}`}
@@ -409,19 +387,6 @@ export default function BookDetail() {
         bookSlug={book.slug}
         canReview={(currentIndex ?? 0) >= 3}
       />
-
-      {isAdmin && editingChapter && (
-        <ChapterEditPanel
-          bookId={book.id}
-          chapterId={editingChapter.id}
-          chapterIndex={editingChapter.index}
-          chapterTitle={editingChapter.title}
-          onClose={() => setEditingChapter(null)}
-        />
-      )}
-      {isAdmin && showFindReplace && (
-        <BookFindReplace bookId={book.id} onClose={() => setShowFindReplace(false)} />
-      )}
     </Shell>
   );
 }

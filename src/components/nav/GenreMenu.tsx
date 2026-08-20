@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useGenres } from '@/hooks/useGenres';
+import { useGenreCounts } from '@/hooks/useGenres';
 import { NavPopover } from './NavPopover';
 import { ChevronDownIcon } from '@/components/ui/icons';
 
@@ -7,7 +7,8 @@ const triggerCls =
   'inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.08em] text-ink-muted transition-colors hover:text-ink';
 
 export function GenreMenu() {
-  const { genres } = useGenres();
+  const { data } = useGenreCounts();
+  const genres = data ?? [];
   if (genres.length === 0) return null;
 
   return (
@@ -33,11 +34,14 @@ export function GenreMenu() {
       </Link>
       {genres.map((g) => (
         <Link
-          key={g}
-          to={`/?genre=${encodeURIComponent(g)}`}
-          className="block rounded-md px-3 py-1.5 text-sm text-ink transition-colors hover:bg-canvas"
+          key={g.name}
+          to={`/?genre=${encodeURIComponent(g.name)}`}
+          className="flex items-baseline justify-between gap-4 rounded-md px-3 py-1.5 text-sm text-ink transition-colors hover:bg-canvas"
         >
-          {g}
+          <span>{g.name}</span>
+          <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-muted">
+            {g.book_count}
+          </span>
         </Link>
       ))}
     </NavPopover>

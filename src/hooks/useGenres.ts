@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPublishedBooks } from '@/lib/api';
+import { fetchGenresWithCounts } from '@/lib/genres';
 
 /**
- * Danh sách thể loại suy ra từ sách đã publish — dùng chung cho chip lọc ở
- * Library và dropdown "Thể loại" trên header (cùng queryKey ['books'] nên
- * react-query gộp request, không gọi mạng thêm).
+ * Danh sách thể loại suy ra từ sách đã publish — chip lọc ở Library
+ * (cùng queryKey ['books'] nên react-query gộp request với fetchPublishedBooks).
  */
 export function useGenres() {
   const { data: books } = useQuery({
@@ -20,4 +20,12 @@ export function useGenres() {
   }, [books]);
 
   return { genres };
+}
+
+/** Thể loại chuẩn + số truyện từ bảng `genres` — dropdown nav + trang quản lý. */
+export function useGenreCounts() {
+  return useQuery({
+    queryKey: ['genres-counts'],
+    queryFn: fetchGenresWithCounts,
+  });
 }

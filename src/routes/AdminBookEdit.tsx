@@ -17,9 +17,9 @@ import {
 } from '@/lib/adminChapters';
 import { detectChapterNumber } from '@/lib/chapterNumber';
 import { stripDiacritics } from '@/lib/text';
+import { adminSetBookGenres } from '@/lib/genres';
 import type { BookStatus, ChapterMeta } from '@/lib/types';
 import { AdminGate } from '@/components/admin/AdminGate';
-import { ChapterEditPanel } from '@/components/book/ChapterEditPanel';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -73,25 +73,30 @@ function EditWorkspace({ id }: { id: string }) {
   }, [book]);
 
   const save = useMutation({
-    mutationFn: () =>
-      updateBook(id, {
+    mutationFn: async () => {
+      await updateBook(id, {
         title: title.trim(),
         author: author.trim() || null,
         description: description.trim() || null,
-        genre: genre
-          .split(',')
-          .map((g) => g.trim())
-          .filter(Boolean),
         status,
         is_published: isPublished,
         is_featured: isFeatured,
-      }),
+      });
+      await adminSetBookGenres(
+        id,
+        genre
+          .split(',')
+          .map((g) => g.trim())
+          .filter(Boolean),
+      );
+    },
     onSuccess: () => {
       setSaved(true);
       void queryClient.invalidateQueries({ queryKey: ['admin-book', id] });
       void queryClient.invalidateQueries({ queryKey: ['admin-books'] });
       void queryClient.invalidateQueries({ queryKey: ['books'] });
       void queryClient.invalidateQueries({ queryKey: ['book', book?.slug] });
+      void queryClient.invalidateQueries({ queryKey: ['genres-counts'] });
     },
   });
 
@@ -239,7 +244,7 @@ function EditWorkspace({ id }: { id: string }) {
         </div>
       </section>
 
-      <ChapterManager bookId={id} />
+      <ChapterManager bookId={id} bookSlug={book.slug} />
 
       <ConfirmDialog
         open={confirmDelete}
@@ -262,9 +267,11 @@ const CHAPTER_PAGE_SIZE = 50;
 
 /**
  * Quản lý chương: liệt kê (bảng, tìm/sắp xếp/phân trang/lọc lỗi thường gặp),
- * xoá chương rác, re-index hàng loạt, sửa nhanh nội dung 1 chương.
+ * xoá chương rác, re-index hàng loạt. Sửa nội dung chuyển hướng sang trang
+ * đọc (?edit=1) — tìm & thay thế cũng nằm ở đó, không mở modal ở đây nữa.
  */
-function ChapterManager({ bookId }: { bookId: string }) {
+function ChapterManager({ bookId, bookSlug }: { bookId: string; bookSlug: string }) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data: chapters, isLoading } = useQuery({
@@ -275,11 +282,6 @@ function ChapterManager({ bookId }: { bookId: string }) {
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<ChapterConfirm>(null);
-  const [editingChapter, setEditingChapter] = useState<{
-    id: string;
-    index: number;
-    title: string;
-  } | null>(null);
 
   const [search, setSearch] = useState('');
   const [errorFilter, setErrorFilter] = useState<ChapterErrorFilter>('all');
@@ -563,13 +565,7 @@ function ChapterManager({ bookId }: { bookId: string }) {
                       detected={detectedById.get(c.id) ?? null}
                       checked={selected.has(c.id)}
                       onToggle={() => toggle(c.id)}
-                      onEdit={() =>
-                        setEditingChapter({
-                          id: c.id,
-                          index: c.index,
-                          title: c.title,
-                        })
-                      }
+                      onEdit={() => navigate(`/doc/${bookSlug}/${c.index}?edit=1`)}
                     />
                   ))}
                 </tbody>
@@ -615,16 +611,6 @@ function ChapterManager({ bookId }: { bookId: string }) {
           reindex.mutate(planSeq);
         }}
       />
-
-      {editingChapter && (
-        <ChapterEditPanel
-          bookId={bookId}
-          chapterId={editingChapter.id}
-          chapterIndex={editingChapter.index}
-          chapterTitle={editingChapter.title}
-          onClose={() => setEditingChapter(null)}
-        />
-      )}
     </section>
   );
 }

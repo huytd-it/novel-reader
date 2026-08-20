@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchChapter, fetchBookBySlug, fetchChapterList, ApiError } from '@/lib/api';
+import { fetchChapter, fetchBookBySlug, fetchChapterList, fetchMyRole, ApiError } from '@/lib/api';
 import { fetchProgress, saveProgressDebounced, flushProgressBeacon } from '@/lib/progress';
 import { useAuth } from '@/lib/auth';
 import { useReaderChrome } from '@/hooks/useReaderChrome';
@@ -13,6 +13,9 @@ import { ReaderProgressBar } from '@/components/reader/ReaderProgressBar';
 import { ReaderBottomBar } from '@/components/reader/ReaderBottomBar';
 import { SettingsSheet } from '@/components/reader/SettingsSheet';
 import { ChapterNav } from '@/components/reader/ChapterNav';
+import { TocPanel } from '@/components/reader/TocPanel';
+import { ChapterEditor } from '@/components/reader/ChapterEditor';
+import { BookFindReplace } from '@/components/book/BookFindReplace';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
 
@@ -22,14 +25,27 @@ export default function Reader() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, session } = useAuth();
+  const [searchParams] = useSearchParams();
 
   // Token mới nhất, đọc đồng bộ trong handler pagehide (không kịp await).
   const tokenRef = useRef<string | undefined>(undefined);
   tokenRef.current = session?.access_token;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tocOpen, setTocOpen] = useState(false);
+  // Đọc ?edit=1 chỉ để khởi tạo — sau đó là state React thuần, vẫn giữ
+  // nguyên khi chuyển chương (Reader không unmount giữa các route /doc/...).
+  const [editMode, setEditMode] = useState(() => searchParams.get('edit') === '1');
+  const [showFindReplace, setShowFindReplace] = useState(false);
   const restoredRef = useRef(false);
   const prefetchedRef = useRef(false);
+
+  const roleQuery = useQuery({
+    queryKey: ['my-role', user?.id],
+    queryFn: () => fetchMyRole(user!.id),
+    enabled: !!user,
+  });
+  const isAdmin = roleQuery.data === 'admin';
 
   // Ẩn/hiện toolbar + bottom bar (cuộn xuống ẩn, cuộn lên hiện, tap toggle).
   const { visible: chromeVisible, toggle: toggleChrome } = useReaderChrome();
@@ -192,8 +208,8 @@ export default function Reader() {
   // ---- Tap giữa màn hình → toggle toolbar + bottom bar ----
   const onContentClick = useCallback(
     (e: React.MouseEvent) => {
-      // Bỏ qua nếu bấm vào link/nút.
-      if ((e.target as HTMLElement).closest('a,button')) return;
+      // Bỏ qua nếu bấm vào link/nút/ô nhập (đang sửa nội dung chương).
+      if ((e.target as HTMLElement).closest('a,button,input,textarea')) return;
       const midStart = window.innerWidth * 0.25;
       const midEnd = window.innerWidth * 0.75;
       if (e.clientX >= midStart && e.clientX <= midEnd) {
@@ -250,10 +266,15 @@ export default function Reader() {
         bookSlug={bookSlug}
         visible={chromeVisible}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenToc={() => setTocOpen(true)}
         bookmarked={chapterBookmark.bookmarked}
         onToggleBookmark={
           chapterBookmark.enabled ? chapterBookmark.toggle : undefined
         }
+        isAdmin={isAdmin}
+        editMode={editMode}
+        onToggleEdit={() => setEditMode((v) => !v)}
+        onOpenFindReplace={() => setShowFindReplace(true)}
       />
 
       {/* padding-top để chừa chỗ toolbar */}
@@ -262,16 +283,26 @@ export default function Reader() {
           <Spinner label="Đang tải chương…" />
         ) : (
           <div key={index} className="chapter-fade-enter chapter-fade-enter-active">
-            <ReaderPane
-              title={chapter.title}
-              index={chapter.index}
-              content={chapter.content}
-            />
+            {editMode && isAdmin && currentChapterId && book ? (
+              <ChapterEditor
+                bookId={book.id}
+                bookSlug={bookSlug}
+                chapterId={currentChapterId}
+                chapterIndex={chapter.index}
+              />
+            ) : (
+              <ReaderPane
+                title={chapter.title}
+                index={chapter.index}
+                content={chapter.content}
+              />
+            )}
             <ChapterNav
               bookSlug={bookSlug}
               prevIndex={chapter.prevIndex}
               nextIndex={chapter.nextIndex}
               nextTitle={nextTitle}
+              onOpenToc={() => setTocOpen(true)}
             />
           </div>
         )}
@@ -292,6 +323,17 @@ export default function Reader() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
+      <TocPanel
+        open={tocOpen}
+        onClose={() => setTocOpen(false)}
+        bookSlug={bookSlug}
+        chapters={chapterList ?? []}
+        currentIndex={index}
+        editMode={editMode}
+      />
+      {isAdmin && book && showFindReplace && (
+        <BookFindReplace bookId={book.id} onClose={() => setShowFindReplace(false)} />
+      )}
     </div>
   );
 }

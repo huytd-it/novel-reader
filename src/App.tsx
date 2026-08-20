@@ -16,6 +16,7 @@ const AdminBooks = lazy(() => import('./routes/AdminBooks'));
 const AdminBookEdit = lazy(() => import('./routes/AdminBookEdit'));
 const AdminAnalytics = lazy(() => import('./routes/AdminAnalytics'));
 const AdminAnnouncements = lazy(() => import('./routes/AdminAnnouncements'));
+const AdminGenres = lazy(() => import('./routes/AdminGenres'));
 
 /** Đồng bộ reader settings → DOM (data-theme, CSS vars) ở cấp app. */
 function SettingsApplier() {
@@ -87,6 +88,14 @@ export default function App() {
           element={
             <Suspense fallback={null}>
               <AdminAnnouncements />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/genres"
+          element={
+            <Suspense fallback={null}>
+              <AdminGenres />
             </Suspense>
           }
         />

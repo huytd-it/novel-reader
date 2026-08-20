@@ -1,8 +1,12 @@
 import { Link } from 'react-router-dom';
 import { GenreMenu } from './nav/GenreMenu';
+import { ContinueNav } from './nav/ContinueNav';
 import { SearchBox } from './nav/SearchBox';
 import { AccountMenu } from './nav/AccountMenu';
 import { NotificationBell } from './nav/NotificationBell';
+
+const quickLinkCls =
+  'hidden items-center font-mono text-xs uppercase tracking-[0.08em] text-ink-muted transition-colors hover:text-ink sm:inline-flex';
 
 /** Header đơn giản cho các trang ngoài Reader (Reader có toolbar riêng). */
 export function SiteHeader() {
@@ -16,7 +20,14 @@ export function SiteHeader() {
           Đọc Truyện
         </Link>
         <nav className="flex items-center gap-3">
+          <Link to="/?sort=moi" className={quickLinkCls}>
+            Truyện mới
+          </Link>
+          <Link to="/#xep-hang" className={quickLinkCls}>
+            Xếp hạng
+          </Link>
           <GenreMenu />
+          <ContinueNav />
           <SearchBox />
           <NotificationBell />
           <AccountMenu />

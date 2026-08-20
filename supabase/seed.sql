@@ -24,6 +24,10 @@ begin
   on conflict (slug) do update set is_published = true
   returning id into v_book_id;
 
+  -- Đồng bộ thể loại với bảng genres (chuẩn hoá, spec 2026-08-21).
+  insert into genres (name) values ('Tiên hiệp'), ('Huyền huyễn')
+  on conflict (name) do nothing;
+
   delete from chapters where book_id = v_book_id;
 
   for i in 1..6 loop
