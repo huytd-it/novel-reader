@@ -113,20 +113,78 @@ function reindexErrorMessage(raw: string): string {
   return raw;
 }
 
+export interface ReindexPlanRow extends ReindexItem {
+  title: string;
+  /** Index đang lưu trong DB (để đối chiếu trong bảng xem trước). */
+  current: number;
+  /** true = index mới lấy đúng số trong tên chương. */
+  fromTitle: boolean;
+  /** true = tên có số nhưng số đó đã bị chương khác giữ (trùng). */
+  conflict: boolean;
+}
+
+/** Kế hoạch re-index đã tính sẵn mọi thứ trang quản lý cần để xem trước. */
+export interface ReindexPlan {
+  /** Mapping gửi cho RPC — phủ đủ mọi chương của truyện. */
+  items: ReindexItem[];
+  /** Từng chương, sắp theo THỨ TỰ MỚI (index mới tăng dần). */
+  rows: ReindexPlanRow[];
+  /** Số chương thực sự đổi index. */
+  changed: number;
+  /** Số chương lấy được số từ tên (chỉ có nghĩa với kế hoạch theo tên). */
+  fromTitleCount: number;
+  /** Số chương có số trong tên nhưng bị trùng → phải tự đánh. */
+  conflictCount: number;
+  /** Số index bị thủng trong dải kết quả (1..max nếu tuần tự). */
+  gaps: number;
+}
+
+function buildPlan(rows: ReindexPlanRow[]): ReindexPlan {
+  const sorted = [...rows].sort((a, b) => a.index - b.index);
+  const max = sorted.length > 0 ? sorted[sorted.length - 1].index : 0;
+  const min = sorted.length > 0 ? sorted[0].index : 0;
+  return {
+    items: sorted.map((r) => ({ id: r.id, index: r.index })),
+    rows: sorted,
+    changed: sorted.filter((r) => r.current !== r.index).length,
+    fromTitleCount: sorted.filter((r) => r.fromTitle).length,
+    conflictCount: sorted.filter((r) => r.conflict).length,
+    gaps: sorted.length > 0 ? max - min + 1 - sorted.length : 0,
+  };
+}
+
 /**
- * Kế hoạch re-index "theo tên chương": ưu tiên số trong tên ("Chương 10" →
- * 10), chương không có số thì nối tiếp chương đứng trước. Giữ nguyên thứ tự
- * hiện tại (sắp theo index cũ).
+ * Kế hoạch re-index "theo tên chương": số trong tên là nguồn chính ("Chương
+ * 10" → 10), chương không có số lấp vào ô trống còn lại. Vì số trong tên
+ * quyết định vị trí, kế hoạch này CÓ THỂ đổi cả thứ tự đọc.
  */
-export function planReindexByTitle(chapters: ChapterMeta[]): ReindexItem[] {
+export function planReindexByTitle(chapters: ChapterMeta[]): ReindexPlan {
   const sorted = [...chapters].sort((a, b) => a.index - b.index);
   const assigned = assignChapterIndexes(sorted.map((c) => c.title));
-  return sorted.map((c, i) => ({ id: c.id, index: assigned[i].index }));
+  return buildPlan(
+    sorted.map((c, i) => ({
+      id: c.id,
+      title: c.title,
+      current: c.index,
+      index: assigned[i].index,
+      fromTitle: assigned[i].fromTitle,
+      conflict: assigned[i].conflict,
+    })),
+  );
 }
 
 /** Kế hoạch re-index "tuần tự": đánh lại 1..N theo thứ tự index hiện tại. */
-export function planReindexSequential(chapters: ChapterMeta[]): ReindexItem[] {
-  return [...chapters]
-    .sort((a, b) => a.index - b.index)
-    .map((c, i) => ({ id: c.id, index: i + 1 }));
+export function planReindexSequential(chapters: ChapterMeta[]): ReindexPlan {
+  return buildPlan(
+    [...chapters]
+      .sort((a, b) => a.index - b.index)
+      .map((c, i) => ({
+        id: c.id,
+        title: c.title,
+        current: c.index,
+        index: i + 1,
+        fromTitle: false,
+        conflict: false,
+      })),
+  );
 }
