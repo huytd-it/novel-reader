@@ -255,8 +255,8 @@ function ImportWorkspace() {
 
   const chapters = useMemo(() => prepared?.parsed.chapters ?? [], [prepared]);
 
-  // Đánh số các chương còn tick (ưu tiên số trong tên, thiếu thì nối tiếp),
-  // rồi cắt theo range. Bỏ tick chương rác → các chương sau tự đánh lại số.
+  // Đánh số các chương còn tick (số trong tên là chính, chương không số lấp
+  // ô trống), rồi cắt theo range. Bỏ tick chương rác → số được đánh lại.
   const rows: ChapterRow[] = useMemo(() => {
     const includedPos = chapters
       .map((_, i) => i)
@@ -735,16 +735,17 @@ function ImportWorkspace() {
                           : 'bg-pale-yellow text-clay-yellow'
                       }`}
                     >
-                      {row.assigned.conflict ? 'Số trùng/lùi' : 'Tự đánh số'}
+                      {row.assigned.conflict ? 'Số trùng' : 'Tự đánh số'}
                     </span>
                   )}
                 </label>
               ))}
             </div>
             <p className="mt-2 text-xs text-ink-muted">
-              &ldquo;Tự đánh số&rdquo; = tên chương không có số, dùng số chương
-              đứng trước + 1. Bỏ tick chương rác (giới thiệu, thông báo nghỉ…)
-              để các chương sau khớp lại số trong tên.
+              &ldquo;Tự đánh số&rdquo; = tên chương không có số (hoặc số đã bị
+              chương khác giữ) nên phải lấp vào ô trống còn lại. Chương có số
+              trong tên luôn giữ đúng số đó. Bỏ tick chương rác (giới thiệu,
+              thông báo nghỉ…) để dải số không bị thủng.
             </p>
           </section>
 

@@ -33,37 +33,57 @@ export function detectChapterNumber(title: string): number | null {
 export interface AssignedIndex {
   /** Số thứ tự sẽ dùng làm `chapters.index`. */
   index: number;
-  /** true = lấy từ số trong tên chương; false = tự đánh (index tuần tự). */
+  /** true = lấy đúng số trong tên chương; false = tự đánh (lấp ô trống). */
   fromTitle: boolean;
   /**
-   * true = tên chương CÓ số nhưng không dùng được (trùng/thụt lùi so với
-   * chương đứng trước) → đã fallback sang tuần tự. UI nên cảnh báo.
+   * true = tên chương CÓ số nhưng số đó đã bị chương trước giữ mất (trùng)
+   * → đã fallback sang ô trống gần nhất. UI nên cảnh báo.
    */
   conflict: boolean;
 }
 
 /**
  * Đánh số cho danh sách tên chương theo thứ tự xuất hiện.
- * Quy tắc: ưu tiên số trong tên nếu nó tăng so với chương trước; nếu không
- * có số (chương giới thiệu, thông báo…) hoặc số bị trùng/thụt lùi thì dùng
- * số của chương trước + 1.
+ *
+ * Quy tắc: số trong tên là NGUỒN CHÍNH — "Chương 10" luôn nhận index 10, kể
+ * cả khi trước nó có chương không số (giới thiệu, thông báo…). Vì vậy phải
+ * giữ chỗ toàn bộ số detect được TRƯỚC, rồi mới lấp chương không số vào ô
+ * trống còn lại; nếu lấp trước (quét một lượt, thấy đâu đánh đó) thì chương
+ * giới thiệu sẽ chiếm mất số 1 và đẩy lệch cả truyện.
+ *
+ * Chương không có số (hoặc số bị chương trước giữ mất) nhận ô trống nhỏ nhất
+ * còn lại tính từ ngay sau chương đứng trước nó — giữ được thứ tự xuất hiện
+ * mà không bao giờ đè lên số đã giữ chỗ.
  */
 export function assignChapterIndexes(titles: string[]): AssignedIndex[] {
+  const detected = titles.map(detectChapterNumber);
+
+  // Pha 1: giữ chỗ. Hai chương cùng số → chương xuất hiện trước giữ được số,
+  // chương sau coi như không có số (conflict).
+  const taken = new Set<number>();
+  const claimed = detected.map((n) => {
+    if (n === null || taken.has(n)) return null;
+    taken.add(n);
+    return n;
+  });
+
+  // Pha 2: lấp chương chưa có số vào ô trống.
   const out: AssignedIndex[] = [];
   let prev = 0;
-  for (const title of titles) {
-    const detected = detectChapterNumber(title);
-    if (detected !== null && detected > prev) {
-      out.push({ index: detected, fromTitle: true, conflict: false });
-      prev = detected;
-    } else {
-      out.push({
-        index: prev + 1,
-        fromTitle: false,
-        conflict: detected !== null,
-      });
-      prev = prev + 1;
+  for (let i = 0; i < titles.length; i++) {
+    const claim = claimed[i];
+    let index = claim;
+    if (index === null) {
+      index = prev + 1;
+      while (taken.has(index)) index += 1;
+      taken.add(index);
     }
+    out.push({
+      index,
+      fromTitle: claim !== null,
+      conflict: claim === null && detected[i] !== null,
+    });
+    prev = index;
   }
   return out;
 }

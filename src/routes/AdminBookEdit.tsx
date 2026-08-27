@@ -14,6 +14,7 @@ import {
   planReindexByTitle,
   planReindexSequential,
   type ReindexItem,
+  type ReindexPlan,
 } from '@/lib/adminChapters';
 import { detectChapterNumber } from '@/lib/chapterNumber';
 import { stripDiacritics } from '@/lib/text';
@@ -380,10 +381,6 @@ function ChapterManager({ bookId, bookSlug }: { bookId: string; bookSlug: string
 
   const planTitle = useMemo(() => planReindexByTitle(list), [list]);
   const planSeq = useMemo(() => planReindexSequential(list), [list]);
-  const changedByPlan = (plan: ReindexItem[]) => {
-    const current = new Map(list.map((c) => [c.id, c.index]));
-    return plan.filter((p) => current.get(p.id) !== p.index).length;
-  };
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['admin-chapters', bookId] });
@@ -452,14 +449,14 @@ function ChapterManager({ bookId, bookSlug }: { bookId: string; bookSlug: string
             disabled={busy || list.length === 0}
             onClick={() => setConfirm('bytitle')}
           >
-            Re-index theo tên chương
+            Re-index theo tên chương…
           </Button>
           <Button
             variant="hairline"
             disabled={busy || list.length === 0}
             onClick={() => setConfirm('sequential')}
           >
-            Re-index tuần tự 1..{list.length}
+            Re-index tuần tự 1..{list.length}…
           </Button>
         </div>
       </header>
@@ -589,26 +586,29 @@ function ChapterManager({ bookId, bookSlug }: { bookId: string; bookSlug: string
           del.mutate();
         }}
       />
-      <ConfirmDialog
+      <ReindexPreviewDialog
         open={confirm === 'bytitle'}
-        title="Re-index theo tên chương?"
-        body={`Đánh lại số toàn bộ ${list.length} chương: ưu tiên số trong tên ("Chương 10" → 10), chương không có số nối tiếp chương trước. ${changedByPlan(planTitle)} chương sẽ đổi số — URL /doc/… theo số cũ sẽ trỏ sang chương khác.`}
-        confirmLabel="Re-index"
+        title="Xem trước: re-index theo tên chương"
+        note={'Số trong tên chương là nguồn chính — "Chương 10" sẽ nhận số 10. Chương không có số (hoặc số bị trùng) được lấp vào ô trống gần nhất sau chương đứng trước nó.'}
+        plan={planTitle}
+        showSource
+        pending={reindex.isPending}
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           setConfirm(null);
-          reindex.mutate(planTitle);
+          reindex.mutate(planTitle.items);
         }}
       />
-      <ConfirmDialog
+      <ReindexPreviewDialog
         open={confirm === 'sequential'}
-        title={`Re-index tuần tự 1..${list.length}?`}
-        body={`Đánh lại số toàn bộ chương thành 1..${list.length} theo thứ tự hiện tại (bỏ mọi "lỗ" index). ${changedByPlan(planSeq)} chương sẽ đổi số — URL /doc/… theo số cũ sẽ trỏ sang chương khác.`}
-        confirmLabel="Re-index"
+        title={`Xem trước: re-index tuần tự 1..${list.length}`}
+        note={`Đánh lại số toàn bộ chương thành 1..${list.length} theo thứ tự index hiện tại (bỏ mọi "lỗ" index).`}
+        plan={planSeq}
+        pending={reindex.isPending}
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           setConfirm(null);
-          reindex.mutate(planSeq);
+          reindex.mutate(planSeq.items);
         }}
       />
     </section>
@@ -682,6 +682,230 @@ function ChapterRow({
         </button>
       </td>
     </tr>
+  );
+}
+
+const PREVIEW_PAGE_SIZE = 100;
+
+/**
+ * Xem trước kế hoạch re-index trước khi áp: bảng "# cũ → # mới" cho từng
+ * chương (sắp theo thứ tự mới), kèm bộ lọc chỉ xem chương đổi số / chương
+ * phải tự đánh số. Re-index không hoàn tác được nên admin cần thấy đúng cái
+ * mình sắp ghi đè, thay vì chỉ một con số tổng.
+ */
+function ReindexPreviewDialog({
+  open,
+  title,
+  note,
+  plan,
+  showSource = false,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  note: string;
+  plan: ReindexPlan;
+  showSource?: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const [onlyChanged, setOnlyChanged] = useState(true);
+  const [onlyAuto, setOnlyAuto] = useState(false);
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    if (!open) return;
+    setOnlyChanged(true);
+    setOnlyAuto(false);
+    setPage(1);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const rows = useMemo(() => {
+    let out = plan.rows;
+    if (onlyChanged) out = out.filter((r) => r.current !== r.index);
+    if (onlyAuto) out = out.filter((r) => !r.fromTitle);
+    return out;
+  }, [plan.rows, onlyChanged, onlyAuto]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PREVIEW_PAGE_SIZE));
+  const pageClamped = Math.min(page, totalPages);
+  const paged = rows.slice(
+    (pageClamped - 1) * PREVIEW_PAGE_SIZE,
+    pageClamped * PREVIEW_PAGE_SIZE,
+  );
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-40"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <button
+        className="absolute inset-0 bg-black/30"
+        aria-label="Đóng"
+        onClick={onClose}
+      />
+      <div className="absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-2xl border-t border-hairline bg-surface shadow-xl sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-h-[80vh] sm:w-[min(760px,92vw)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border">
+        <div className="border-b border-hairline p-5">
+          <h2 className="font-display text-base font-medium text-ink-strong">
+            {title}
+          </h2>
+          <p className="mt-2 text-sm text-ink-muted">{note}</p>
+          <p className="mt-2 text-xs text-ink-muted">
+            <strong className="text-ink-strong">{plan.changed}</strong>/
+            {plan.rows.length} chương đổi số
+            {showSource && (
+              <>
+                {' '}
+                · {plan.fromTitleCount} lấy số từ tên ·{' '}
+                {plan.rows.length - plan.fromTitleCount} tự đánh số
+                {plan.conflictCount > 0 && (
+                  <> ({plan.conflictCount} do trùng số)</>
+                )}
+              </>
+            )}
+            {plan.gaps > 0 && <> · còn thiếu {plan.gaps} số trong dải</>}
+          </p>
+          {plan.changed > 0 && (
+            <p className="mt-2 text-xs text-clay-red">
+              URL /doc/… theo số cũ sẽ trỏ sang chương khác. Không thể hoàn tác.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 border-b border-hairline px-5 py-3 text-xs text-ink">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={onlyChanged}
+              onChange={(e) => {
+                setOnlyChanged(e.target.checked);
+                setPage(1);
+              }}
+              className="h-4 w-4 accent-ink-strong"
+            />
+            Chỉ chương đổi số
+          </label>
+          {showSource && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={onlyAuto}
+                onChange={(e) => {
+                  setOnlyAuto(e.target.checked);
+                  setPage(1);
+                }}
+                className="h-4 w-4 accent-ink-strong"
+              />
+              Chỉ chương tự đánh số
+            </label>
+          )}
+          <span className="ml-auto font-mono text-ink-muted">
+            {rows.length} dòng
+          </span>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5">
+          {rows.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-muted">
+              {plan.changed === 0
+                ? 'Mọi chương đã đúng số — không có gì để đánh lại.'
+                : 'Không có chương nào khớp bộ lọc.'}
+            </p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-surface">
+                <tr className="border-b border-hairline text-xs uppercase tracking-[0.06em] text-ink-muted">
+                  <th className="w-16 py-3 text-right font-medium">Cũ</th>
+                  <th className="w-16 py-3 pl-3 text-right font-medium">Mới</th>
+                  <th className="py-3 pl-4 font-medium">Tên chương</th>
+                  {showSource && (
+                    <th className="w-28 py-3 font-medium">Nguồn số</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {paged.map((r) => {
+                  const changed = r.current !== r.index;
+                  return (
+                    <tr
+                      key={r.id}
+                      className="border-b border-hairline last:border-0"
+                    >
+                      <td className="py-2 text-right font-mono text-xs text-ink-muted">
+                        #{r.current}
+                      </td>
+                      <td
+                        className={`py-2 pl-3 text-right font-mono text-xs ${
+                          changed ? 'text-ink-strong' : 'text-ink-muted'
+                        }`}
+                      >
+                        {changed ? '→ ' : ''}#{r.index}
+                      </td>
+                      <td className="py-2 pl-4">
+                        <span className="line-clamp-1 text-ink-strong">
+                          {r.title}
+                        </span>
+                      </td>
+                      {showSource && (
+                        <td className="py-2">
+                          {r.fromTitle ? (
+                            <span className="text-[10px] uppercase tracking-[0.05em] text-ink-muted">
+                              Từ tên
+                            </span>
+                          ) : (
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.05em] ${
+                                r.conflict
+                                  ? 'bg-pale-red text-clay-red'
+                                  : 'bg-pale-yellow text-clay-yellow'
+                              }`}
+                            >
+                              {r.conflict ? 'Trùng số' : 'Tự đánh'}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          <Pagination
+            page={pageClamped}
+            totalPages={totalPages}
+            onChange={setPage}
+          />
+        </div>
+
+        <div className="flex justify-end gap-3 border-t border-hairline p-5">
+          <Button variant="hairline" onClick={onClose}>
+            Huỷ
+          </Button>
+          <Button
+            variant="solid"
+            disabled={pending || plan.changed === 0}
+            onClick={onConfirm}
+          >
+            {pending ? 'Đang áp dụng…' : `Áp dụng cho ${plan.changed} chương`}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
