@@ -67,7 +67,7 @@ function ImportWorkspace() {
   const [titleOverride, setTitleOverride] = useState('');
   const [authorOverride, setAuthorOverride] = useState('');
   const [free, setFree] = useState(0);
-  const [publish, setPublish] = useState(false);
+  const [publish, setPublish] = useState(true);
   const [mode, setMode] = useState<ImportMode>('replace');
 
   // Chọn chương: loại tay (checkbox) + cắt theo range số chương.
@@ -86,7 +86,7 @@ function ImportWorkspace() {
     setTitleOverride('');
     setAuthorOverride('');
     setFree(Math.ceil(nextPrepared.parsed.chapters.length / 2));
-    setPublish(false);
+    setPublish(true);
     setMode('replace');
     setExcluded(new Set());
     setRangeFrom('');
@@ -135,6 +135,7 @@ function ImportWorkspace() {
     setResult(null);
     setImportError(null);
 
+    const readyItems: QueuedEpub[] = [];
     let shouldSelectFirst = prepared === null;
     for (const item of newItems) {
       try {
@@ -144,6 +145,7 @@ function ImportWorkspace() {
           status: 'ready',
           prepared: nextPrepared,
         };
+        readyItems.push(readyItem);
         setQueue((prev) =>
           prev.map((queued) =>
             queued.id === item.id ? readyItem : queued,
@@ -167,6 +169,7 @@ function ImportWorkspace() {
       }
     }
     setParsing(false);
+    await importQueuedItems(readyItems);
   }
 
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -201,7 +204,7 @@ function ImportWorkspace() {
       title: nextPrepared.parsed.metaTitle,
       author: nextPrepared.parsed.metaAuthor || undefined,
       free: Math.ceil(importChapters.length / 2),
-      publish: false,
+      publish: true,
       mode: 'replace' as const,
       chapters: importChapters,
       parsed: nextPrepared.parsed,
@@ -209,10 +212,7 @@ function ImportWorkspace() {
     };
   }
 
-  async function importQueueWithDefaults() {
-    const items = queue.filter(
-      (item) => item.status === 'ready' && item.prepared,
-    );
+  async function importQueuedItems(items: QueuedEpub[]) {
     if (items.length === 0) return;
 
     setBatchImporting(true);
@@ -244,6 +244,13 @@ function ImportWorkspace() {
       }
     }
     setBatchImporting(false);
+  }
+
+  async function importQueueWithDefaults() {
+    const items = queue.filter(
+      (item) => item.status === 'ready' && item.prepared,
+    );
+    await importQueuedItems(items);
   }
 
   const chapters = useMemo(() => prepared?.parsed.chapters ?? [], [prepared]);
@@ -411,7 +418,7 @@ function ImportWorkspace() {
             hoặc bấm để chọn nhiều tệp cùng lúc
           </span>
           <span className="mt-3 font-mono text-xs text-ink-muted">
-            Chỉ nhận .epub · mỗi tệp sẽ được phân tích trong trình duyệt
+            Chỉ nhận .epub · phân tích xong sẽ tự động upload và nhập
           </span>
         </div>
         {queue.length > 0 && (
@@ -435,7 +442,7 @@ function ImportWorkspace() {
               </Button>
             </div>
             <p className="border-b border-hairline px-4 py-2 text-xs text-ink-muted">
-              Mặc định: nhập toàn bộ chương, miễn phí 50%, giữ nháp và thay nội dung cũ nếu trùng slug.
+              Mặc định: nhập toàn bộ chương, miễn phí 50%, public và thay nội dung cũ nếu trùng slug.
             </p>
             <div className="divide-y divide-hairline">
               {queue.map((item) => (
@@ -457,7 +464,7 @@ function ImportWorkspace() {
                     <span className={`mt-0.5 block text-xs ${item.status === 'error' ? 'text-clay-red' : 'text-ink-muted'}`}>
                       {item.status === 'parsing' && 'Đang phân tích'}
                       {item.status === 'ready' && (item.id === activeId ? 'Đang chỉnh sửa' : 'Sẵn sàng để xem lại')}
-                      {item.status === 'importing' && 'Đang nhập với cấu hình mặc định'}
+                      {item.status === 'importing' && 'Đang upload và nhập với cấu hình mặc định'}
                       {item.status === 'imported' && `Đã nhập ${item.result?.chapters ?? 0} chương`}
                       {item.status === 'error' && item.error}
                     </span>
@@ -585,7 +592,7 @@ function ImportWorkspace() {
                 onChange={(e) => setPublish(e.target.checked)}
                 className="h-4 w-4 accent-ink-strong"
               />
-              Publish ngay (hiển thị công khai). Bỏ chọn để giữ nháp.
+              Public ngay (hiển thị công khai). Bỏ chọn để giữ nháp.
               {mode === 'merge' && (
                 <span className="text-xs text-ink-muted">
                   (merge vào truyện có sẵn sẽ giữ nguyên trạng thái publish)
