@@ -6,7 +6,7 @@ import { ContinueNav } from './nav/ContinueNav';
 import { SearchBox } from './nav/SearchBox';
 import { AccountMenu } from './nav/AccountMenu';
 import { NotificationBell } from './nav/NotificationBell';
-import { BookIcon, ChevronDownIcon, CloseIcon, MenuIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, CloseIcon, MenuIcon } from '@/components/ui/icons';
 import { useGenreCounts } from '@/hooks/useGenres';
 import { useAuth } from '@/lib/auth';
 import { fetchMyShelf } from '@/lib/progress';
@@ -60,9 +60,13 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
             onClick={onClose}
             className="inline-flex items-center gap-2 text-ink-strong"
           >
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-strong text-canvas">
-              <BookIcon width={16} height={16} strokeWidth={2} />
-            </span>
+            <img
+              src="/favicon.svg"
+              alt="Yuki Book"
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 rounded-[9px] border border-hairline object-cover shadow-sm"
+            />
             <span className="font-display text-[15px] font-semibold tracking-[-0.02em]">Yuki Book</span>
           </Link>
           <button
@@ -227,13 +231,14 @@ export function SiteHeader() {
     <>
       <header className="sticky top-0 z-20 border-b border-hairline bg-canvas/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
-          <Link
-            to="/"
-            className="inline-flex shrink-0 items-center gap-2 text-ink-strong"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-strong text-canvas shadow-sm sm:h-8 sm:w-8">
-              <BookIcon width={16} height={16} strokeWidth={2} className="sm:h-[18px] sm:w-[18px]" />
-            </span>
+          <Link to="/" className="inline-flex shrink-0 items-center gap-2 text-ink-strong">
+            <img
+              src="/favicon.svg"
+              alt="Yuki Book"
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0 rounded-[10px] border border-hairline bg-white object-cover shadow-sm sm:h-9 sm:w-9 sm:rounded-[11px]"
+            />
             <span className="font-display text-[17px] font-semibold tracking-[-0.02em] sm:text-lg">
               Yuki Book
             </span>
