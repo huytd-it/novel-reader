@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { googleLoginUrl, sendMagicLink } from '@/lib/session';
+import { ApiError } from '@/lib/http';
 import { Turnstile } from '@/components/Turnstile';
 import { Button } from '@/components/ui/Button';
 import { GoogleIcon } from '@/components/ui/icons';
@@ -25,9 +26,9 @@ export default function Auth() {
     if (user) navigate(next, { replace: true });
   }, [user, next, navigate]);
 
-  const redirectTo = `${window.location.origin}${next}`;
+  const oauthError = params.get('error');
 
-  async function sendMagicLink(e: React.FormEvent) {
+  async function onSendMagicLink(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
     if (needsCaptcha && !captchaToken) {
@@ -35,28 +36,18 @@ export default function Auth() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: redirectTo,
-        captchaToken: captchaToken ?? undefined,
-      },
-    });
-    setBusy(false);
-    if (error) setErrorMsg(error.message);
-    else setSent(true);
+    try {
+      await sendMagicLink(email, next);
+      setSent(true);
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Không gửi được liên kết. Thử lại sau.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function signInWithGoogle() {
-    setErrorMsg(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo,
-        // Turnstile không áp cho OAuth redirect; bảo vệ ở Cloudflare WAF.
-      },
-    });
-    if (error) setErrorMsg(error.message);
+  function signInWithGoogle() {
+    window.location.assign(googleLoginUrl(next));
   }
 
   return (
@@ -92,7 +83,7 @@ export default function Auth() {
               <Button
                 variant="hairline"
                 className="w-full"
-                onClick={() => void signInWithGoogle()}
+                onClick={signInWithGoogle}
               >
                 <GoogleIcon />
                 Tiếp tục với Google
@@ -104,7 +95,7 @@ export default function Auth() {
                 <span className="h-px flex-1 bg-hairline" />
               </div>
 
-              <form onSubmit={sendMagicLink} className="flex flex-col gap-3">
+              <form onSubmit={onSendMagicLink} className="flex flex-col gap-3">
                 <input
                   type="email"
                   required
@@ -135,6 +126,11 @@ export default function Auth() {
           )}
 
           {errorMsg && <p className="mt-3 text-sm text-clay-red">{errorMsg}</p>}
+          {!errorMsg && oauthError === 'email_unverified' && (
+            <p className="mt-3 text-sm text-clay-red">
+              Tài khoản Google chưa xác minh email. Hãy đăng nhập bằng liên kết qua email.
+            </p>
+          )}
         </div>
 
         <p className="mt-5 text-center text-xs text-ink-muted">

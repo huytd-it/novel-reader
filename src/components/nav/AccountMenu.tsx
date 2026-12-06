@@ -22,7 +22,7 @@ export function AccountMenu() {
     enabled: !!user,
   });
 
-  const displayName = profile?.display_name || user?.email;
+  const displayName = profile?.display_name || user?.display_name || user?.email;
 
   if (!user) {
     return (
@@ -54,12 +54,6 @@ export function AccountMenu() {
       </Link>
       {role === 'admin' && (
         <>
-          <Link
-            to="/admin/import"
-            className="block rounded-md px-3 py-1.5 text-sm text-ink transition-colors hover:bg-canvas"
-          >
-            Nhập truyện
-          </Link>
           <Link
             to="/admin/books"
             className="block rounded-md px-3 py-1.5 text-sm text-ink transition-colors hover:bg-canvas"

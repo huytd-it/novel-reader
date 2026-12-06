@@ -151,7 +151,7 @@ function TocList({
   // Cuộn tới chương đang đọc mỗi khi panel/sidebar hiện lên hoặc đổi chương.
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: 'center' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ cần chạy khi currentIndex đổi, không phải mỗi lần chapters/query đổi tham chiếu
+     
   }, [currentIndex]);
 
   if (chapters.length === 0) {

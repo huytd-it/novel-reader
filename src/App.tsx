@@ -5,18 +5,18 @@ import Library from './routes/Library';
 import BookDetail from './routes/BookDetail';
 import Reader from './routes/Reader';
 import Auth from './routes/Auth';
+import AuthConfirm from './routes/AuthConfirm';
 import Account from './routes/Account';
 import Terms from './routes/Terms';
 import NotFound from './routes/NotFound';
 
-// Route admin kéo theo parser EPUB (jszip + fast-xml-parser) → lazy-load để
-// không phình bundle chính của người đọc.
-const AdminImport = lazy(() => import('./routes/AdminImport'));
+// Route admin lazy-load để không phình bundle chính của người đọc.
 const AdminBooks = lazy(() => import('./routes/AdminBooks'));
 const AdminBookEdit = lazy(() => import('./routes/AdminBookEdit'));
 const AdminAnalytics = lazy(() => import('./routes/AdminAnalytics'));
 const AdminAnnouncements = lazy(() => import('./routes/AdminAnnouncements'));
 const AdminGenres = lazy(() => import('./routes/AdminGenres'));
+const AdminSuggestions = lazy(() => import('./routes/AdminSuggestions'));
 
 /** Đồng bộ reader settings → DOM (data-theme, CSS vars) ở cấp app. */
 function SettingsApplier() {
@@ -49,16 +49,10 @@ export default function App() {
         <Route path="/truyen/:slug" element={<BookDetail />} />
         <Route path="/doc/:bookSlug/:chapterIndex" element={<Reader />} />
         <Route path="/dang-nhap" element={<Auth />} />
+        <Route path="/auth" element={<Auth />} />
+        <Route path="/auth/xac-nhan" element={<AuthConfirm />} />
         <Route path="/tai-khoan" element={<Account />} />
         <Route path="/dieu-khoan" element={<Terms />} />
-        <Route
-          path="/admin/import"
-          element={
-            <Suspense fallback={null}>
-              <AdminImport />
-            </Suspense>
-          }
-        />
         <Route
           path="/admin/books"
           element={
@@ -96,6 +90,14 @@ export default function App() {
           element={
             <Suspense fallback={null}>
               <AdminGenres />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/suggestions"
+          element={
+            <Suspense fallback={null}>
+              <AdminSuggestions />
             </Suspense>
           }
         />

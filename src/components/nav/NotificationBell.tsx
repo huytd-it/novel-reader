@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import {
   fetchMyNotifications,
@@ -12,7 +11,7 @@ import type { AppNotification } from '@/lib/types';
 import { IconButton } from '@/components/ui/IconButton';
 import { BellIcon } from '@/components/ui/icons';
 
-/** Chuông thông báo: đếm chưa đọc, dropdown danh sách, cập nhật realtime. */
+/** Chuông thông báo: đếm chưa đọc, dropdown danh sách, tự làm mới mỗi phút. */
 export function NotificationBell() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -23,33 +22,10 @@ export function NotificationBell() {
     queryKey: ['notifications', user?.id],
     queryFn: () => fetchMyNotifications(20),
     enabled: !!user,
+    // Không còn Supabase Realtime: hỏi lại mỗi phút khi tab đang mở.
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
-
-  // Realtime: có thông báo mới → refetch. RLS lọc theo user ở tầng realtime,
-  // nhưng vẫn filter tường minh cho chắc.
-  useEffect(() => {
-    if (!user) return;
-    const channel = supabase
-      .channel(`notifications:${user.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        () => {
-          void queryClient.invalidateQueries({
-            queryKey: ['notifications', user.id],
-          });
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [user, queryClient]);
 
   useEffect(() => {
     if (!open) return;
