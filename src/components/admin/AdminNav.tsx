@@ -2,10 +2,10 @@ import { NavLink } from 'react-router-dom';
 
 const ITEMS = [
   { to: '/admin/books', label: 'Truyện' },
-  { to: '/admin/import', label: 'Nhập truyện' },
   { to: '/admin/analytics', label: 'Thống kê' },
   { to: '/admin/announcements', label: 'Thông báo' },
   { to: '/admin/genres', label: 'Thể loại' },
+  { to: '/admin/suggestions', label: 'Đề xuất sửa' },
 ] as const;
 
 /** Left nav cố định cho mọi trang /admin/* — bọc bởi AdminGate khi đã xác thực admin. */

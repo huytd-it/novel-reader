@@ -1,75 +1,50 @@
 /**
- * src/lib/adminBooks.ts
- * Quản lý sách cho admin: xem toàn bộ (kể cả nháp), sửa metadata, xoá.
- * Không cần Edge Function — RLS (0003_admin_books_manage.sql) cho phép admin
- * (profiles.role='admin') tự SELECT/UPDATE/DELETE bảng `books` bằng JWT của
- * chính họ. Xoá 1 book cascade xoá chapters/chapter_contents liên quan.
+ * Quản lý sách cho admin. Nội dung (tên, tác giả, mô tả, chương) quản lý ở
+ * novel2epub; ở đây chỉ đổi xuất bản / nổi bật / trạng thái / thể loại.
  */
 
-import { supabase } from './supabase';
-import { ApiError } from './api';
+import { api, ApiError } from './http';
 import type { Book, BookStatus } from './types';
 
-/** Toàn bộ book (kể cả nháp) — chỉ admin gọi được (RLS 0003). */
-export async function fetchAllBooksForAdmin(): Promise<Book[]> {
-  const { data, error } = await supabase
-    .from('books')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) throw new ApiError(500, error.message);
-  return data ?? [];
+export interface AdminBook extends Book {
+  workshop_code: string | null;
+  updated_at: string;
+  youtube_playlist_id: string | null;
 }
 
-/** 1 book theo id, không lọc is_published — dùng cho trang sửa. */
-export async function fetchBookById(id: string): Promise<Book | null> {
-  const { data, error } = await supabase
-    .from('books')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
+export function fetchAllBooksForAdmin(): Promise<AdminBook[]> {
+  return api('GET', '/api/admin/books');
+}
 
-  if (error) throw new ApiError(500, error.message);
-  return data;
+export async function fetchBookById(id: string): Promise<AdminBook | null> {
+  const all = await fetchAllBooksForAdmin();
+  return all.find((b) => b.id === id) ?? null;
 }
 
 export interface UpdateBookInput {
-  title?: string;
-  author?: string | null;
-  description?: string | null;
   genre?: string[] | null;
   status?: BookStatus;
   is_published?: boolean;
   is_featured?: boolean;
 }
 
-export async function updateBook(
-  id: string,
-  patch: UpdateBookInput,
-): Promise<Book> {
-  const { data, error } = await supabase
-    .from('books')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .maybeSingle();
-
-  if (error) throw new ApiError(500, error.message);
-  if (!data) throw new ApiError(404, 'Không tìm thấy truyện này (có thể đã bị xoá).');
-  return data;
+export async function updateBook(id: string, patch: UpdateBookInput): Promise<void> {
+  await api('PATCH', `/api/admin/books/${id}`, {
+    is_published: patch.is_published,
+    is_featured: patch.is_featured,
+    status: patch.status,
+    genres: patch.genre ?? undefined,
+  });
 }
 
-export async function deleteBook(id: string): Promise<void> {
-  const { error } = await supabase.from('books').delete().eq('id', id);
-  if (error) throw new ApiError(500, error.message);
+export async function deleteBook(_id: string): Promise<void> {
+  throw new ApiError(400, 'Xoá truyện thực hiện ở novel2epub. Tại đây chỉ có thể ẩn (bỏ xuất bản).');
 }
 
-/** Genre hiện có trên mọi book (kể cả nháp) — gợi ý khi admin gõ tag. */
+/** Thể loại hiện có trên mọi truyện (kể cả nháp) — gợi ý khi gõ. */
 export async function fetchDistinctGenres(): Promise<string[]> {
-  const { data, error } = await supabase.from('books').select('genre');
-  if (error) throw new ApiError(500, error.message);
-
+  const all = await fetchAllBooksForAdmin();
   const set = new Set<string>();
-  data?.forEach((row) => row.genre?.forEach((g: string) => set.add(g)));
+  all.forEach((b) => b.genre?.forEach((g) => set.add(g)));
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
 }

@@ -73,7 +73,7 @@ export function ReaderToolbar({
         )}
         {isAdmin && onToggleEdit && (
           <IconButton
-            label={editMode ? 'Tắt sửa bằng bôi đen' : 'Sửa bằng bôi đen'}
+            label={editMode ? 'Tắt đề xuất sửa' : 'Đề xuất sửa (bôi đen đoạn cần sửa)'}
             onClick={onToggleEdit}
             className={editMode ? 'text-accent' : undefined}
           >

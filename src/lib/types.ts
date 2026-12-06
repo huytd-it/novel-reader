@@ -18,6 +18,7 @@ export interface Book {
   // Điểm đánh giá tổng hợp (0009) — có khi query kèm.
   rating_avg?: number | null;
   rating_count?: number | null;
+  youtube_playlist_id?: string | null;
 }
 
 /** Một mục trong bảng xếp hạng "Hot" (RPC popular_books, 0007). */
@@ -85,10 +86,26 @@ export interface ChapterMeta {
   is_free: boolean;
   word_count: number | null;
   created_at: string;
+  /** Chương đã có video/audio công khai. */
+  has_audio?: boolean;
 }
 
-/** Payload trả về từ Edge Function `get-chapter`. */
+/** Video/audio phủ chương (YouTube): phát từ `start_s`. */
+export interface ChapterAudio {
+  provider: 'youtube' | 'audio_file';
+  external_id: string;
+  episode: number | null;
+  start_s: number;
+  end_s: number | null;
+  /** Nội dung chương đã đổi sau khi TTS. */
+  stale: boolean;
+}
+
+/** Payload của GET /api/books/{slug}/chapters/{index}. */
 export interface ChapterContent {
+  id: string;
+  book_id: string;
+  audio: ChapterAudio[];
   title: string;
   index: number;
   content: string;

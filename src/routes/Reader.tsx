@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchChapter, fetchBookBySlug, fetchChapterList, fetchMyRole, ApiError } from '@/lib/api';
+import { fetchChapter, fetchBookBySlug, fetchChapterList, ApiError } from '@/lib/api';
 import { fetchProgress, saveProgressDebounced, flushProgressBeacon } from '@/lib/progress';
 import { useAuth } from '@/lib/auth';
 import { useReaderChrome } from '@/hooks/useReaderChrome';
@@ -14,23 +14,18 @@ import { ReaderBottomBar } from '@/components/reader/ReaderBottomBar';
 import { SettingsSheet } from '@/components/reader/SettingsSheet';
 import { ChapterNav } from '@/components/reader/ChapterNav';
 import { TocPanel } from '@/components/reader/TocPanel';
-import { BookFindReplace } from '@/components/book/BookFindReplace';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { CloseIcon } from '@/components/ui/icons';
-import { updateChapterContent } from '@/lib/adminChapterContent';
+import { lineAt, submitSuggestion } from '@/lib/suggestions';
 
 export default function Reader() {
   const { bookSlug = '', chapterIndex = '1' } = useParams();
   const index = Number(chapterIndex);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
-
-  // Token mới nhất, đọc đồng bộ trong handler pagehide (không kịp await).
-  const tokenRef = useRef<string | undefined>(undefined);
-  tokenRef.current = session?.access_token;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
@@ -38,16 +33,12 @@ export default function Reader() {
   // nguyên khi chuyển chương (Reader không unmount giữa các route /doc/...).
   const [editMode, setEditMode] = useState(() => searchParams.get('edit') === '1');
   const [selectionEdit, setSelectionEdit] = useState<ChapterSelection | null>(null);
-  const [showFindReplace, setShowFindReplace] = useState(false);
   const restoredRef = useRef(false);
   const prefetchedRef = useRef(false);
 
-  const roleQuery = useQuery({
-    queryKey: ['my-role', user?.id],
-    queryFn: () => fetchMyRole(user!.id),
-    enabled: !!user,
-  });
-  const isAdmin = roleQuery.data === 'admin';
+  // Mọi người đã đăng nhập đều có thể đề xuất sửa (novel2epub duyệt).
+  const canSuggest = !!user;
+  const [suggestionSent, setSuggestionSent] = useState(false);
 
   // Ẩn/hiện toolbar + bottom bar (cuộn xuống ẩn, cuộn lên hiện, tap toggle).
   const { visible: chromeVisible, toggle: toggleChrome } = useReaderChrome();
@@ -87,12 +78,12 @@ export default function Reader() {
   const currentChapterId = chapterList?.find((c) => c.index === index)?.id;
   const chapterBookmark = useChapterBookmark(currentChapterId);
   const selectionEditMutation = useMutation({
-    mutationFn: ({ chapterId, content }: { chapterId: string; content: string }) =>
-      updateChapterContent(chapterId, content),
+    mutationFn: (s: { chapterId: string; lineIndex: number; oldText: string; newText: string }) =>
+      submitSuggestion(s.chapterId, s.lineIndex, s.oldText, s.newText),
     onSuccess: () => {
       setSelectionEdit(null);
-      void queryClient.invalidateQueries({ queryKey: ['chapter', bookSlug, index] });
-      void queryClient.invalidateQueries({ queryKey: ['chapters', book?.id] });
+      setSuggestionSent(true);
+      window.setTimeout(() => setSuggestionSent(false), 4000);
     },
   });
 
@@ -179,14 +170,7 @@ export default function Reader() {
   // ---- Ghi tiến độ bằng beacon khi rời trang ----
   useEffect(() => {
     if (!user) return;
-    const onHide = () => {
-      flushProgressBeacon(
-        tokenRef.current,
-        import.meta.env.VITE_SUPABASE_URL,
-        import.meta.env.VITE_SUPABASE_ANON_KEY,
-        user.id,
-      );
-    };
+    const onHide = () => flushProgressBeacon();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') onHide();
     };
@@ -286,10 +270,9 @@ export default function Reader() {
         onToggleBookmark={
           chapterBookmark.enabled ? chapterBookmark.toggle : undefined
         }
-        isAdmin={isAdmin}
+        isAdmin={canSuggest}
         editMode={editMode}
         onToggleEdit={() => setEditMode((v) => !v)}
-        onOpenFindReplace={() => setShowFindReplace(true)}
       />
 
       {/* padding-top để chừa chỗ toolbar */}
@@ -308,7 +291,7 @@ export default function Reader() {
             <ReaderPane
               title={chapter.title}
               content={chapter.content}
-              selectionEditing={isAdmin && editMode}
+              selectionEditing={canSuggest && editMode}
               onEditSelection={setSelectionEdit}
             />
             <ChapterNav
@@ -344,42 +327,54 @@ export default function Reader() {
         currentIndex={index}
         editMode={editMode}
       />
-      {isAdmin && editMode && selectionEdit && currentChapterId && chapter && (
-        <SelectionEditDialog
+      {canSuggest && editMode && selectionEdit && chapter && (
+        <SuggestionDialog
+          content={chapter.content}
           selection={selectionEdit}
           pending={selectionEditMutation.isPending}
-          error={selectionEditMutation.isError}
+          error={selectionEditMutation.error instanceof Error ? selectionEditMutation.error.message : null}
           onClose={() => setSelectionEdit(null)}
-          onSave={(replacement) => {
-            const content =
-              chapter.content.slice(0, selectionEdit.start) +
-              replacement +
-              chapter.content.slice(selectionEdit.end);
-            selectionEditMutation.mutate({ chapterId: currentChapterId, content });
-          }}
+          onSave={(line, replacement) =>
+            selectionEditMutation.mutate({
+              chapterId: chapter.id,
+              lineIndex: line.index,
+              oldText: line.text,
+              newText: replacement,
+            })
+          }
         />
       )}
-      {isAdmin && book && showFindReplace && (
-        <BookFindReplace bookId={book.id} onClose={() => setShowFindReplace(false)} />
+      {suggestionSent && (
+        <div
+          role="status"
+          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border bg-surface px-4 py-2 text-sm shadow-lg"
+        >
+          Đã gửi đề xuất sửa. Cảm ơn bạn!
+        </div>
       )}
     </div>
   );
 }
 
-function SelectionEditDialog({
+/** Đề xuất sửa nguyên dòng chứa đoạn được bôi đen (đơn vị khớp với xưởng dịch). */
+function SuggestionDialog({
+  content,
   selection,
   pending,
   error,
   onClose,
   onSave,
 }: {
+  content: string;
   selection: ChapterSelection;
   pending: boolean;
-  error: boolean;
+  error: string | null;
   onClose: () => void;
-  onSave: (replacement: string) => void;
+  onSave: (line: { index: number; text: string }, replacement: string) => void;
 }) {
-  const [replacement, setReplacement] = useState(selection.text);
+  const line = lineAt(content, selection.start);
+  const original = line?.text ?? '';
+  const [replacement, setReplacement] = useState(original);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -394,7 +389,7 @@ function SelectionEditDialog({
       className="fixed inset-0 z-50 flex items-end bg-black/35 sm:items-center sm:justify-center sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Sửa phần đã chọn"
+      aria-label="Đề xuất sửa dòng"
     >
       <button
         className="absolute inset-0 cursor-default"
@@ -404,8 +399,8 @@ function SelectionEditDialog({
       <section className="relative w-full max-w-2xl rounded-t-xl border border-border bg-surface shadow-xl sm:rounded-xl">
         <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 sm:px-5">
           <div>
-            <h2 className="font-sans text-sm font-semibold">Sửa phần đã chọn</h2>
-            <p className="mt-0.5 text-xs text-muted">Chỉ phần bôi đen sẽ được thay thế.</p>
+            <h2 className="font-sans text-sm font-semibold">Đề xuất sửa dòng</h2>
+            <p className="mt-0.5 text-xs text-muted">Đề xuất được gửi về xưởng dịch để duyệt.</p>
           </div>
           <IconButton label="Đóng trình sửa" onClick={onClose}>
             <CloseIcon />
@@ -413,10 +408,10 @@ function SelectionEditDialog({
         </header>
         <div className="space-y-3 p-4 sm:p-5">
           <div className="max-h-28 overflow-y-auto rounded-lg bg-bg px-3 py-2 text-sm leading-6 text-muted">
-            {selection.text}
+            {original}
           </div>
           <label className="block text-sm font-medium text-text" htmlFor="selection-replacement">
-            Nội dung thay thế
+            Dòng sau khi sửa
           </label>
           <textarea
             id="selection-replacement"
@@ -426,17 +421,17 @@ function SelectionEditDialog({
             autoFocus
             className="w-full resize-y rounded-lg border border-border bg-bg px-3 py-2.5 text-[16px] leading-6 text-text outline-none focus:border-accent"
           />
-          {error && <p className="text-sm text-clay-red">Không thể lưu thay đổi. Vui lòng thử lại.</p>}
+          {error && <p className="text-sm text-clay-red">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button onClick={onClose} className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-bg hover:text-text">
               Hủy
             </button>
             <button
-              disabled={pending}
-              onClick={() => onSave(replacement)}
+              disabled={pending || !line || replacement.trim() === original}
+              onClick={() => line && onSave(line, replacement)}
               className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-[var(--bg)] transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              {pending ? 'Đang lưu…' : 'Thay thế'}
+              {pending ? 'Đang gửi…' : 'Gửi đề xuất'}
             </button>
           </div>
         </div>
